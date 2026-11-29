@@ -14,7 +14,8 @@ import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.SubtitlesOff
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.unit.dp
@@ -22,6 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
@@ -40,12 +44,14 @@ fun PlayerScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val activity = context as? Activity
     var subtitleUri by remember(uri) { mutableStateOf<Uri?>(null) }
     var subtitleEnabled by remember(uri) { mutableStateOf(true) }
     var speedMenuExpanded by remember(uri) { mutableStateOf(false) }
     var playbackSpeed by remember(uri) { mutableFloatStateOf(1f) }
     var screenLocked by remember(uri) { mutableStateOf(false) }
-    var landscapeMode by remember(uri) { mutableStateOf(false) }
+    var isFullscreen by remember(uri) { mutableStateOf(false) }
+
     val subtitlePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { picked ->
@@ -64,6 +70,23 @@ fun PlayerScreen(
             setMediaItem(MediaItem.fromUri(uri), startPositionMs.coerceAtLeast(0L))
             prepare()
             playWhenReady = true
+        }
+    }
+
+    LaunchedEffect(isFullscreen, activity) {
+        activity?.requestedOrientation =
+            if (isFullscreen) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+
+        val controller = activity?.let {
+            WindowCompat.getInsetsController(it.window, it.window.decorView)
+        }
+        if (isFullscreen && controller != null) {
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
         }
     }
 
@@ -120,71 +143,83 @@ fun PlayerScreen(
         onDispose {
             val duration = exoPlayer.duration.takeIf { it > 0L } ?: 0L
             onProgress(exoPlayer.currentPosition.coerceAtLeast(0L), duration)
-            (context as? Activity)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            activity?.let {
+                WindowCompat.getInsetsController(it.window, it.window.decorView)
+                    .show(WindowInsetsCompat.Type.systemBars())
+            }
             exoPlayer.release()
         }
     }
 
     Column(modifier = Modifier.fillMaxSize().background(Color(0xFF101114))) {
-        if (!screenLocked) Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.Start
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "بازگشت", tint = Color.White)
-            }
-            Text(title, color = Color.White, modifier = Modifier.padding(top = 12.dp).weight(1f))
-            TextButton(onClick = { subtitlePicker.launch(arrayOf("application/x-subrip", "text/vtt", "text/plain")) }) {
-                Text("افزودن زیرنویس", color = Color(0xFFFFB36B))
+        if (!isFullscreen && !screenLocked) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.Start
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "بازگشت", tint = Color.White)
+                }
+                Text(title, color = Color.White, modifier = Modifier.padding(top = 12.dp).weight(1f))
+                TextButton(onClick = { subtitlePicker.launch(arrayOf("application/x-subrip", "text/vtt", "text/plain")) }) {
+                    Text("افزودن زیرنویس", color = Color(0xFFFFB36B))
+                }
             }
         }
-        if (!screenLocked) Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box {
-                OutlinedButton(onClick = { speedMenuExpanded = true }) {
-                    Icon(Icons.Default.Speed, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("سرعت ${playbackSpeed}x")
-                }
-                DropdownMenu(
-                    expanded = speedMenuExpanded,
-                    onDismissRequest = { speedMenuExpanded = false }
-                ) {
-                    listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { speed ->
-                        DropdownMenuItem(
-                            text = { Text("${speed}x") },
-                            onClick = {
-                                playbackSpeed = speed
-                                speedMenuExpanded = false
-                            }
-                        )
+        if (!isFullscreen && !screenLocked) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box {
+                    OutlinedButton(onClick = { speedMenuExpanded = true }) {
+                        Icon(Icons.Default.Speed, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("سرعت ${playbackSpeed}x")
+                    }
+                    DropdownMenu(
+                        expanded = speedMenuExpanded,
+                        onDismissRequest = { speedMenuExpanded = false }
+                    ) {
+                        listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { speed ->
+                            DropdownMenuItem(
+                                text = { Text("${speed}x") },
+                                onClick = {
+                                    playbackSpeed = speed
+                                    speedMenuExpanded = false
+                                }
+                            )
+                        }
                     }
                 }
-            }
-            OutlinedButton(onClick = {
-                TrackSelectionDialogBuilder(context, "انتخاب ترک صوتی", exoPlayer, C.TRACK_TYPE_AUDIO)
-                    .build().show()
-            }) {
-                Text("ترک صوتی")
-            }
-            OutlinedButton(onClick = {
-                TrackSelectionDialogBuilder(context, "انتخاب زیرنویس", exoPlayer, C.TRACK_TYPE_TEXT)
-                    .build().show()
-            }) {
-                Text("ترک زیرنویس")
-            }
-            OutlinedButton(onClick = { subtitleEnabled = !subtitleEnabled }) {
-                Icon(
-                    if (subtitleEnabled) Icons.Default.Subtitles else Icons.Default.SubtitlesOff,
-                    contentDescription = null
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(if (subtitleEnabled) "زیرنویس روشن" else "زیرنویس خاموش")
+                OutlinedButton(onClick = {
+                    TrackSelectionDialogBuilder(context, "انتخاب ترک صوتی", exoPlayer, C.TRACK_TYPE_AUDIO)
+                        .build().show()
+                }) {
+                    Text("ترک صوتی")
+                }
+                OutlinedButton(onClick = {
+                    TrackSelectionDialogBuilder(context, "انتخاب زیرنویس", exoPlayer, C.TRACK_TYPE_TEXT)
+                        .build().show()
+                }) {
+                    Text("ترک زیرنویس")
+                }
+                OutlinedButton(onClick = { subtitleEnabled = !subtitleEnabled }) {
+                    Icon(
+                        if (subtitleEnabled) Icons.Default.Subtitles else Icons.Default.SubtitlesOff,
+                        contentDescription = null
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (subtitleEnabled) "زیرنویس روشن" else "زیرنویس خاموش")
+                }
             }
         }
-        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+
+        Box(
+            modifier = if (isFullscreen) Modifier.fillMaxSize()
+            else Modifier.fillMaxWidth().weight(1f)
+        ) {
             AndroidView(
                 factory = { viewContext ->
                     PlayerView(viewContext).apply {
@@ -198,19 +233,17 @@ fun PlayerScreen(
                 },
                 modifier = Modifier.fillMaxSize()
             )
+
             Row(
                 modifier = Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                IconButton(
-                    onClick = {
-                        landscapeMode = !landscapeMode
-                        (context as? Activity)?.requestedOrientation =
-                            if (landscapeMode) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                            else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                    }
-                ) {
-                    Icon(Icons.Default.ScreenRotation, contentDescription = "چرخش صفحه", tint = Color.White)
+                IconButton(onClick = { isFullscreen = !isFullscreen }) {
+                    Icon(
+                        if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                        contentDescription = if (isFullscreen) "خروج از تمام‌صفحه" else "تمام‌صفحه",
+                        tint = Color.White
+                    )
                 }
                 IconButton(onClick = { screenLocked = !screenLocked }) {
                     Icon(
@@ -220,6 +253,7 @@ fun PlayerScreen(
                     )
                 }
             }
+
             if (screenLocked) {
                 Surface(
                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(12.dp),
