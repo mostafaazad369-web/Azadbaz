@@ -96,7 +96,7 @@ fun PlayerScreen(
     }
 
     LaunchedEffect(exoPlayer, playbackSpeed) {
-        exoPlayer.playbackParameters = PlaybackParameters(playbackSpeed, 1f)
+        exoPlayer.setPlaybackParameters(PlaybackParameters(playbackSpeed, 1f))
     }
 
     LaunchedEffect(exoPlayer) {
