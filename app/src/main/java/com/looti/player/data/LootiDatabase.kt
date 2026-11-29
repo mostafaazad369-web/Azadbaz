@@ -10,9 +10,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         VideoEntity::class, CategoryEntity::class, OnlineSourceEntity::class,
-        OnlineVideoEntity::class, AdultLibraryEntity::class
+        OnlineVideoEntity::class, AdultLibraryEntity::class,
+        ProfileEntity::class, PersonalMediaEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class LootiDatabase : RoomDatabase() {
@@ -20,6 +21,8 @@ abstract class LootiDatabase : RoomDatabase() {
     abstract fun categoryDao(): CategoryDao
     abstract fun onlineSourceDao(): OnlineSourceDao
     abstract fun adultLibraryDao(): AdultLibraryDao
+    abstract fun profileDao(): ProfileDao
+    abstract fun personalMediaDao(): PersonalMediaDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -53,13 +56,47 @@ abstract class LootiDatabase : RoomDatabase() {
             }
         }
 
-        private val SEED_DEFAULT_WEBSITE = object : RoomDatabase.Callback() {
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                createProfileTables(database)
+                insertDefaultAdmin(database)
+            }
+        }
+
+        private fun createProfileTables(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS profiles (" +
+                    "id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, " +
+                    "pinHash TEXT, createdAt INTEGER NOT NULL)"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_profiles_role ON profiles(role)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS personal_media (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, profileId TEXT NOT NULL, " +
+                    "title TEXT NOT NULL, uri TEXT NOT NULL, mimeType TEXT, category TEXT NOT NULL, " +
+                    "addedAt INTEGER NOT NULL, lastWatchedAt INTEGER NOT NULL, " +
+                    "FOREIGN KEY(profileId) REFERENCES profiles(id) ON UPDATE NO ACTION ON DELETE CASCADE)"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_personal_media_profileId ON personal_media(profileId)")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_personal_media_uri_profileId ON personal_media(uri, profileId)")
+        }
+
+        private fun insertDefaultAdmin(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "INSERT OR IGNORE INTO profiles (id, name, role, pinHash, createdAt) " +
+                    "VALUES ('local-admin', 'مدیر دستگاه', 'ADMIN', NULL, ${System.currentTimeMillis()})"
+            )
+        }
+
+        private val SEED_DEFAULT_DATA = object : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
                 db.execSQL(
                     "INSERT OR IGNORE INTO adult_library (name, url, entryType, category, sourceUrl, addedAt, lastSyncAt) " +
                         "VALUES ('Taktube', 'https://www.taktube.net/', 'SOURCE_WEBSITE', 'بدون دسته', NULL, 0, 0)"
                 )
+                createProfileTables(db)
+                insertDefaultAdmin(db)
             }
         }
 
@@ -67,8 +104,8 @@ abstract class LootiDatabase : RoomDatabase() {
         fun getInstance(context: Context): LootiDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(context.applicationContext, LootiDatabase::class.java, "looti-player.db")
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
-                    .addCallback(SEED_DEFAULT_WEBSITE)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addCallback(SEED_DEFAULT_DATA)
                     .build().also { INSTANCE = it }
             }
     }
