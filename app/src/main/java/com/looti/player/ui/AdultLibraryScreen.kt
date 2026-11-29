@@ -1,0 +1,225 @@
+package com.looti.player.ui
+
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
+import com.looti.player.data.AdultLibraryDao
+import com.looti.player.data.AdultLibraryEntity
+import com.looti.player.data.OnlineFeedReader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.text.DateFormat
+import java.util.Date
+import java.util.concurrent.Executor
+
+@Composable
+fun AdultLibraryScreen(dao: AdultLibraryDao, onPlay: (String, String) -> Unit) {
+    val context = LocalContext.current
+    val activity = context as? FragmentActivity
+    val prefs = remember(context) { context.getSharedPreferences("adult_library_privacy", 0) }
+    val sources by dao.observeSources().collectAsState(initial = emptyList())
+    val videos by dao.observeVideos().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var unlocked by remember { mutableStateOf(false) }
+    var pinConfigured by remember { mutableStateOf(!prefs.getString("pin_hash", null).isNullOrBlank()) }
+    var pinInput by remember { mutableStateOf("") }
+    var pinConfirm by remember { mutableStateOf("") }
+    var showPinDialog by remember { mutableStateOf(false) }
+    var showAddDialog by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("فقط منابعی را اضافه کن که دسترسی قانونی و مجاز به آن‌ها داری.") }
+
+    if (!unlocked) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Text("کتابخانه مستقل بزرگسالان", style = MaterialTheme.typography.headlineSmall)
+            Text("این بخش جدا از کتابخانه و تاریخچه معمولی نگهداری می‌شود.")
+            if (!pinConfigured) {
+                Text("برای شروع، یک PIN چهار تا هشت رقمی بساز.")
+                Button(onClick = { showPinDialog = true }) { Text("ساخت PIN") }
+            } else {
+                OutlinedTextField(value = pinInput, onValueChange = { pinInput = it.filter(Char::isDigit).take(8) }, label = { Text("PIN") }, singleLine = true)
+                Button(onClick = {
+                    val salt = prefs.getString("pin_salt", "").orEmpty()
+                    if (pinInput.length in 4..8 && pinDigest(pinInput, salt) == prefs.getString("pin_hash", "")) {
+                        unlocked = true
+                        pinInput = ""
+                    } else message = "PIN درست نیست."
+                }) { Text("باز کردن قفل") }
+                if (activity != null && BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS) {
+                    OutlinedButton(onClick = {
+                        val executor: Executor = context.mainExecutor
+                        val prompt = BiometricPrompt(activity, executor, object : BiometricPrompt.AuthenticationCallback() {
+                            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { unlocked = true }
+                            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) { message = "احراز هویت انجام نشد: " + errString }
+                        })
+                        prompt.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle("باز کردن کتابخانه خصوصی").setSubtitle("تأیید هویت برای دسترسی").setNegativeButtonText("استفاده از PIN").build())
+                    }) { Text("باز کردن با اثر انگشت") }
+                }
+            }
+            Text(message, style = MaterialTheme.typography.bodySmall)
+        }
+    } else {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("کتابخانه بزرگسالان", style = MaterialTheme.typography.titleLarge)
+                Row {
+                    IconButton(onClick = { unlocked = false }) { Icon(Icons.Default.Lock, contentDescription = "قفل کردن") }
+                    IconButton(onClick = { showAddDialog = true }) { Icon(Icons.Default.Add, contentDescription = "افزودن منبع") }
+                }
+            }
+            Text("این فهرست در کتابخانه اصلی و تاریخچه معمولی نمایش داده نمی‌شود.", style = MaterialTheme.typography.bodySmall)
+            Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (sources.isEmpty()) item { Text("هنوز منبعی اضافه نشده است.") }
+                items(sources, key = { it.id }) { source ->
+                    Card {
+                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                            Text(source.name, style = MaterialTheme.typography.titleMedium)
+                            Text(source.url, style = MaterialTheme.typography.bodySmall)
+                            val syncText = if (source.lastSyncAt == 0L) "هنوز انجام نشده" else DateFormat.getDateTimeInstance().format(Date(source.lastSyncAt))
+                            Text("آخرین همگام‌سازی: " + syncText, style = MaterialTheme.typography.labelSmall)
+                            Row {
+                                if (source.entryType == "SOURCE_DIRECT") {
+                                    TextButton(onClick = { onPlay(source.url, source.name) }) { Icon(Icons.Default.PlayArrow, null); Text("پخش") }
+                                } else {
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            message = "در حال همگام‌سازی " + source.name
+                                            runCatching {
+                                                val type = if (source.entryType == "SOURCE_RSS") "RSS" else "JSON_API"
+                                                withContext(Dispatchers.IO) { OnlineFeedReader.read(source.url, type) }
+                                            }.onSuccess { entries ->
+                                                dao.upsertAll(entries.map {
+                                                    AdultLibraryEntity(name = it.title, url = it.url, entryType = "VIDEO", category = adultCategory(it.title), sourceUrl = source.url)
+                                                })
+                                                dao.updateLastSync(source.id, System.currentTimeMillis())
+                                                message = entries.size.toString() + " مورد همگام‌سازی شد."
+                                            }.onFailure { message = "خطای همگام‌سازی: " + (it.message ?: "نامشخص") }
+                                        }
+                                    }) { Icon(Icons.Default.Refresh, null); Text("همگام‌سازی") }
+                                }
+                                TextButton(onClick = { scope.launch { dao.deleteVideosForSource(source.url); dao.delete(source.id) } }) { Text("حذف منبع") }
+                            }
+                        }
+                    }
+                }
+                if (videos.isNotEmpty()) item { Text("ویدئوهای دریافت‌شده", style = MaterialTheme.typography.titleMedium) }
+                items(videos, key = { it.id }) { video ->
+                    Card {
+                        Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                            Text(video.name, style = MaterialTheme.typography.bodyMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                var expanded by remember(video.id) { mutableStateOf(false) }
+                                Box {
+                                    TextButton(onClick = { expanded = true }) { Text("دسته: " + video.category) }
+                                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                        listOf("بدون دسته", "فیلم", "سریال", "کلیپ", "مستند", "سایر").forEach { category ->
+                                            DropdownMenuItem(text = { Text(category) }, onClick = {
+                                                scope.launch { dao.updateCategory(video.id, category) }
+                                                expanded = false
+                                            })
+                                        }
+                                    }
+                                }
+                                IconButton(onClick = { onPlay(video.url, video.name) }) { Icon(Icons.Default.PlayArrow, contentDescription = "پخش") }
+                                TextButton(onClick = { scope.launch { dao.delete(video.id) } }) { Text("حذف") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showPinDialog) {
+        AlertDialog(
+            onDismissRequest = { showPinDialog = false },
+            title = { Text("تنظیم PIN خصوصی") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = pinInput, onValueChange = { pinInput = it.filter(Char::isDigit).take(8) }, label = { Text("PIN چهار تا هشت رقمی") })
+                    OutlinedTextField(value = pinConfirm, onValueChange = { pinConfirm = it.filter(Char::isDigit).take(8) }, label = { Text("تکرار PIN") })
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+                    prefs.edit().putString("pin_salt", salt).putString("pin_hash", pinDigest(pinInput, salt)).apply()
+                    pinConfigured = true
+                    unlocked = true
+                    pinInput = ""; pinConfirm = ""; showPinDialog = false
+                }, enabled = pinInput.length in 4..8 && pinInput == pinConfirm) { Text("ذخیره") }
+            },
+            dismissButton = { TextButton(onClick = { showPinDialog = false }) { Text("انصراف") } }
+        )
+    }
+
+    if (showAddDialog) {
+        AddAdultSourceDialog(onDismiss = { showAddDialog = false }, onAdd = { name, url, type ->
+            scope.launch {
+                val kind = when (type) { "RSS" -> "SOURCE_RSS"; "JSON_API" -> "SOURCE_JSON"; else -> "SOURCE_DIRECT" }
+                dao.upsert(AdultLibraryEntity(name = name, url = url, entryType = kind))
+                message = "منبع به کتابخانه مستقل اضافه شد."
+            }
+            showAddDialog = false
+        })
+    }
+}
+
+@Composable
+private fun AddAdultSourceDialog(onDismiss: () -> Unit, onAdd: (String, String, String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf("DIRECT") }
+    var expanded by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("افزودن منبع مجاز") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام منبع") })
+                OutlinedTextField(value = url, onValueChange = { url = it.trim() }, label = { Text("آدرس HTTPS") })
+                Box {
+                    OutlinedButton(onClick = { expanded = true }) { Text(when(type) { "RSS" -> "RSS"; "JSON_API" -> "JSON API"; else -> "لینک مستقیم" }) }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        listOf("DIRECT" to "لینک مستقیم", "RSS" to "RSS رسمی", "JSON_API" to "API رسمی JSON").forEach { pair ->
+                            DropdownMenuItem(text = { Text(pair.second) }, onClick = { type = pair.first; expanded = false })
+                        }
+                    }
+                }
+                Text("برای همگام‌سازی خودکار باید منبع، RSS یا API رسمی و قابل دسترس ارائه کند.", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onAdd(name.trim(), url.trim(), type) }, enabled = name.isNotBlank() && url.startsWith("https://", true)) { Text("ذخیره") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+    )
+}
+
+private fun pinDigest(pin: String, salt: String): String =
+    MessageDigest.getInstance("SHA-256").digest((salt + pin).toByteArray()).joinToString("") { "%02x".format(it) }
+
+private fun adultCategory(title: String): String {
+    val value = title.lowercase()
+    return when {
+        listOf("series", "episode", "سریال", "قسمت").any { value.contains(it) } -> "سریال"
+        listOf("movie", "film", "فیلم").any { value.contains(it) } -> "فیلم"
+        listOf("clip", "short", "کلیپ").any { value.contains(it) } -> "کلیپ"
+        else -> "بدون دسته"
+    }
+}
