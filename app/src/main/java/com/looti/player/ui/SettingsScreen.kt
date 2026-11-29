@@ -26,7 +26,10 @@ import com.looti.player.data.SettingsStore
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(
+    showAdminPanel: Boolean = false,
+    onCloseAdminPanel: () -> Unit = {}
+) {
     val context = LocalContext.current
     val store = remember(context) { SettingsStore(context) }
     val ageConfirmed by store.ageConfirmed.collectAsState(initial = false)
@@ -69,6 +72,7 @@ fun SettingsScreen() {
             }
         }
 
+        if (showAdminPanel) {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("پنل مدیریت", style = MaterialTheme.typography.titleMedium)
@@ -167,7 +171,11 @@ fun SettingsScreen() {
                     }
                 }
                 message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                Button(onClick = onCloseAdminPanel, modifier = Modifier.fillMaxWidth()) {
+                    Text("بستن پنل مدیریت")
+                }
             }
+        }
         }
         Text("Looti Player • نسخه 1.0.0", style = MaterialTheme.typography.bodySmall)
     }

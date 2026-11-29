@@ -48,6 +48,8 @@ fun LootiApp() {
     var searchQuery by remember { mutableStateOf("") }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var sortMode by remember { mutableStateOf("recent") }
+    var adminTapCount by remember { mutableStateOf(0) }
+    var showAdminPanel by remember { mutableStateOf(false) }
 
     val visibleVideos = remember(videos, searchQuery, sortMode) {
         val filtered = videos.filter { it.title.contains(searchQuery.trim(), ignoreCase = true) }
@@ -124,7 +126,14 @@ fun LootiApp() {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(24.dp))
-            Text("LOOTI", color = Color(0xFFFF6B35), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("LOOTI", color = Color(0xFFFF6B35), fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable {
+                adminTapCount += 1
+                if (adminTapCount >= 7) {
+                    adminTapCount = 0
+                    tab = 1
+                    showAdminPanel = true
+                }
+            })
             Text(
                 when (tab) { 0 -> "کتابخانه ویدئو"; 1 -> "تنظیمات"; else -> "تاریخچه تماشا" },
                 color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold
@@ -251,7 +260,10 @@ fun LootiApp() {
                     }
                 }
             } else if (tab == 1) {
-                SettingsScreen()
+                SettingsScreen(
+                    showAdminPanel = showAdminPanel,
+                    onCloseAdminPanel = { showAdminPanel = false }
+                )
             } else {
                 if (history.isEmpty()) {
                     Box(
