@@ -22,7 +22,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.looti.player.data.LootiDatabase
 import com.looti.player.data.VideoEntity
 import kotlinx.coroutines.launch
@@ -31,7 +30,7 @@ import kotlinx.coroutines.launch
 fun LootiApp() {
     val context = LocalContext.current
     val dao = remember(context) { LootiDatabase.getInstance(context).videoDao() }
-    val videos by dao.observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
+    val videos by dao.observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf<VideoEntity?>(null) }
     var tab by remember { mutableStateOf(0) }
