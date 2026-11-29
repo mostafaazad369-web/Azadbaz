@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -39,7 +41,7 @@ fun SettingsScreen() {
     var busy by remember { mutableStateOf(false) }
 
     Column(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -73,7 +75,7 @@ fun SettingsScreen() {
                 if (!hasPin) {
                     Text("برای فعال‌کردن دسترسی مدیریت، یک PIN عددی ۶ تا ۱۲ رقمی بسازید.")
                     OutlinedTextField(
-                        value = newPin, onValueChange = { newPin = it.filter(Char::isDigit).take(12) },
+                        value = newPin, onValueChange = { newPin = it.filter { ch -> ch in '0'..'9' }.take(12) },
                         modifier = Modifier.fillMaxWidth(), label = { Text("PIN جدید") },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -129,6 +131,37 @@ fun SettingsScreen() {
                 } else {
                     Text("دسترسی مدیریت فعال است.")
                     Text("PIN به‌صورت متن خام ذخیره نمی‌شود؛ از نمک تصادفی و PBKDF2-HMAC-SHA256 استفاده می‌شود.")
+                    OutlinedTextField(
+                        value = newPin, onValueChange = { newPin = it.filter { ch -> ch in '0'..'9' }.take(12) },
+                        modifier = Modifier.fillMaxWidth(), label = { Text("PIN جدید") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = confirmPin, onValueChange = { confirmPin = it.filter { ch -> ch in '0'..'9' }.take(12) },
+                        modifier = Modifier.fillMaxWidth(), label = { Text("تکرار PIN جدید") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        singleLine = true
+                    )
+                    Button(
+                        enabled = !busy && newPin.length in 6..12 && newPin == confirmPin,
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                runCatching { store.setAdminPin(newPin) }
+                                    .onSuccess {
+                                        message = "PIN جدید ذخیره شد."
+                                        newPin = ""
+                                        confirmPin = ""
+                                    }
+                                    .onFailure { message = "تغییر PIN ناموفق بود." }
+                                busy = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("تغییر PIN مدیر") }
                     Button(onClick = { unlocked = false }, modifier = Modifier.fillMaxWidth()) {
                         Text("قفل‌کردن پنل")
                     }
