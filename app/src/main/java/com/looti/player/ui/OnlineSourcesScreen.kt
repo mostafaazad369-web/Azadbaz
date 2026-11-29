@@ -34,6 +34,7 @@ import com.looti.player.data.OnlineVideoEntity
 import com.looti.player.data.OnlineFeedReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -46,6 +47,33 @@ fun OnlineSourcesScreen(
     val scope = rememberCoroutineScope()
     var showAdd by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("منابع رسمی و مجاز یا لینک مستقیم HTTPS اضافه کن.") }
+
+    LaunchedEffect(sources.map { it.id to it.url }) {
+        val feeds = sources.filter { it.type == "RSS" || it.type == "JSON_API" }
+        suspend fun refreshFeeds() {
+            feeds.forEach { source ->
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        OnlineFeedReader.read(source.url, source.type)
+                    }
+                }.onSuccess { entries ->
+                    dao.upsertOnlineVideos(entries.map {
+                        OnlineVideoEntity(url = it.url, title = it.title, sourceId = source.id)
+                    })
+                    dao.updateLastChecked(source.id, System.currentTimeMillis())
+                }.onFailure {
+                    message = "به‌روزرسانی ${source.name} ناموفق بود: ${it.message ?: "خطای شبکه"}"
+                }
+            }
+        }
+        if (feeds.isNotEmpty()) {
+            refreshFeeds()
+            while (true) {
+                delay(6 * 60 * 60 * 1000L)
+                refreshFeeds()
+            }
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
