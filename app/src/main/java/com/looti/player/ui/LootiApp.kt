@@ -276,7 +276,8 @@ fun LootiApp() {
             } else if (tab == 1) {
                 SettingsScreen(
                     showAdminPanel = showAdminPanel,
-                    onCloseAdminPanel = { showAdminPanel = false }
+                    onCloseAdminPanel = { showAdminPanel = false },
+                    profileDao = database.profileDao()
                 )
             } else if (tab == 2) {
                 if (history.isEmpty()) {
