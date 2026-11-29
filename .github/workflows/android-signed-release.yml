@@ -1,6 +1,8 @@
 name: Android Signed Release
 
 on:
+  push:
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
