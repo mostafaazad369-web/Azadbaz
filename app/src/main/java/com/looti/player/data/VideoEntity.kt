@@ -9,5 +9,6 @@ data class VideoEntity(
     val title: String,
     val addedAt: Long = System.currentTimeMillis(),
     val lastPositionMs: Long = 0L,
-    val durationMs: Long = 0L
+    val durationMs: Long = 0L,
+    val lastWatchedAt: Long = 0L
 )
