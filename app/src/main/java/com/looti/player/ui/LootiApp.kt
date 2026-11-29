@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 
 private data class VideoItem(val uri: Uri, val title: String)
 
@@ -29,9 +30,17 @@ fun LootiApp() {
     var videos by remember { mutableStateOf(listOf<VideoItem>()) }
     var selected by remember { mutableStateOf<VideoItem?>(null) }
     var tab by remember { mutableStateOf(0) }
+    val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
+        uris.forEach { uri ->
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+        }
         val additions = uris.map { uri ->
             VideoItem(uri, uri.lastPathSegment?.substringAfterLast('/') ?: "ویدئوی جدید")
         }
