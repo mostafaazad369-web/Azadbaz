@@ -57,6 +57,7 @@ class SettingsStore(private val context: Context) {
         return runCatching {
             val salt = Base64.decode(parts[2], Base64.NO_WRAP)
             val expected = Base64.decode(parts[3], Base64.NO_WRAP)
+            if (salt.size != SALT_BYTES || expected.size != KEY_BITS / 8) return false
             val actual = withContext(Dispatchers.Default) {
                 pbkdf2HmacSha256(pin.toByteArray(Charsets.UTF_8), salt, iterations, expected.size)
             }
