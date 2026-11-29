@@ -60,7 +60,7 @@ fun LootiApp() {
     var showAddCategory by remember { mutableStateOf(false) }
     var newCategoryName by remember { mutableStateOf("") }
 
-    LaunchedEffect(categories) {
+    LaunchedEffect(Unit) {
         if (categories.isEmpty()) {
             listOf("فیلم", "سریال", "مستند", "آموزشی", "موسیقی", "آنلاین", "بدون دسته")
                 .forEach { categoryDao.insert(CategoryEntity(name = it, isBuiltIn = true)) }
