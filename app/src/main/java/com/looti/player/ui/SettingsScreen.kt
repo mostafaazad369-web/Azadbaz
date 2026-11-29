@@ -171,7 +171,7 @@ fun SettingsScreen(
                     }
                 }
                 message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-                Button(onClick = onCloseAdminPanel, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { unlocked = false; loginPin = ""; onCloseAdminPanel() }, modifier = Modifier.fillMaxWidth()) {
                     Text("بستن پنل مدیریت")
                 }
             }
