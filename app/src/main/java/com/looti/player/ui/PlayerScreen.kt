@@ -161,7 +161,7 @@ fun PlayerScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(Color(0xFF101114))) {
+    Column(modifier = Modifier.fillMaxSize().background(Color(0xFF0B1020))) {
         if (!isFullscreen && !screenLocked) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -172,7 +172,7 @@ fun PlayerScreen(
                 }
                 Text(title, color = Color.White, modifier = Modifier.padding(top = 12.dp).weight(1f))
                 TextButton(onClick = { subtitlePicker.launch(arrayOf("application/x-subrip", "text/vtt", "text/plain")) }) {
-                    Text("افزودن زیرنویس", color = Color(0xFFFFB36B))
+                    Text("افزودن زیرنویس", color = Color(0xFFB39DFF))
                 }
             }
         }
@@ -275,7 +275,7 @@ fun PlayerScreen(
             if (screenLocked) {
                 Surface(
                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(12.dp),
-                    color = Color(0xCC202127),
+                    color = Color(0xE6202D46),
                     shape = MaterialTheme.shapes.large
                 ) {
                     TextButton(onClick = { screenLocked = false }) {
