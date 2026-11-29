@@ -1,0 +1,25 @@
+package com.looti.player.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface VideoDao {
+    @Query("SELECT * FROM videos ORDER BY addedAt DESC")
+    fun observeAll(): Flow<List<VideoEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(video: VideoEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(videos: List<VideoEntity>)
+
+    @Query("UPDATE videos SET lastPositionMs = :positionMs, durationMs = :durationMs WHERE uri = :uri")
+    suspend fun updateProgress(uri: String, positionMs: Long, durationMs: Long)
+
+    @Query("DELETE FROM videos WHERE uri = :uri")
+    suspend fun delete(uri: String)
+}
