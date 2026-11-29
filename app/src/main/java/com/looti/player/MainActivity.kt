@@ -9,6 +9,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
 import com.looti.player.ui.LootiApp
+import com.looti.player.data.OnlineFeedSyncWorker
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import java.util.concurrent.TimeUnit
 
 private val LootiColors = darkColorScheme(
     primary = Color(0xFF43E6D0),
@@ -28,6 +35,18 @@ private val LootiColors = darkColorScheme(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val feedSync = PeriodicWorkRequestBuilder<OnlineFeedSyncWorker>(6, TimeUnit.HOURS)
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+            )
+            .build()
+        WorkManager.getInstance(applicationContext).enqueueUniquePeriodicWork(
+            "looti-online-feed-sync",
+            ExistingPeriodicWorkPolicy.KEEP,
+            feedSync
+        )
         WindowCompat.setDecorFitsSystemWindows(window, true)
         window.statusBarColor = android.graphics.Color.rgb(11, 16, 32)
         window.navigationBarColor = android.graphics.Color.rgb(15, 23, 42)
