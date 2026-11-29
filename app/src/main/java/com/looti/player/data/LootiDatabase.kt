@@ -7,14 +7,56 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [VideoEntity::class], version = 2, exportSchema = false)
+@Database(
+    entities = [
+        VideoEntity::class,
+        CategoryEntity::class,
+        OnlineSourceEntity::class,
+        OnlineVideoEntity::class
+    ],
+    version = 3,
+    exportSchema = false
+)
 abstract class LootiDatabase : RoomDatabase() {
     abstract fun videoDao(): VideoDao
+    abstract fun categoryDao(): CategoryDao
+    abstract fun onlineSourceDao(): OnlineSourceDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("ALTER TABLE videos ADD COLUMN lastWatchedAt INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE videos ADD COLUMN category TEXT NOT NULL DEFAULT 'بدون دسته'")
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS categories (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "name TEXT NOT NULL, " +
+                        "isBuiltIn INTEGER NOT NULL DEFAULT 0, " +
+                        "createdAt INTEGER NOT NULL)"
+                )
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS online_sources (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "name TEXT NOT NULL, " +
+                        "url TEXT NOT NULL, " +
+                        "type TEXT NOT NULL, " +
+                        "enabled INTEGER NOT NULL, " +
+                        "addedAt INTEGER NOT NULL, " +
+                        "lastCheckedAt INTEGER NOT NULL)"
+                )
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS online_videos (" +
+                        "url TEXT NOT NULL PRIMARY KEY, " +
+                        "title TEXT NOT NULL, " +
+                        "category TEXT NOT NULL, " +
+                        "sourceId INTEGER, " +
+                        "addedAt INTEGER NOT NULL)"
+                )
             }
         }
 
@@ -26,7 +68,7 @@ abstract class LootiDatabase : RoomDatabase() {
                     context.applicationContext,
                     LootiDatabase::class.java,
                     "looti-player.db"
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
     }
 }
