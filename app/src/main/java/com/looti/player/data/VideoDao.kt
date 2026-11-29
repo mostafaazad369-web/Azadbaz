@@ -21,7 +21,7 @@ interface VideoDao {
     suspend fun upsertAll(videos: List<VideoEntity>)
 
     @Query("UPDATE videos SET lastPositionMs = :positionMs, durationMs = :durationMs, lastWatchedAt = :watchedAt WHERE uri = :uri")
-    suspend fun updateProgress(uri: String, positionMs: Long, durationMs: Long, watchedAt: Long = System.currentTimeMillis())
+    suspend fun updateProgress(uri: String, positionMs: Long, durationMs: Long, watchedAt: Long)
 
     @Query("UPDATE videos SET durationMs = :durationMs WHERE uri = :uri")
     suspend fun updateDuration(uri: String, durationMs: Long)
