@@ -136,6 +136,32 @@ fun LootiApp() {
             )
             Spacer(Modifier.height(20.dp))
             if (tab == 0) {
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            runCatching {
+                                val sample = java.io.File(context.cacheDir, "looti-demo.mp4")
+                                if (!sample.exists()) {
+                                    withContext(Dispatchers.IO) {
+                                        context.assets.open("sample.mp4").use { input ->
+                                            sample.outputStream().use { output -> input.copyTo(output) }
+                                        }
+                                    }
+                                }
+                                val demo = VideoEntity(
+                                    uri = sample.toURI().toString(),
+                                    title = "نمونه آزمایشی Looti Player"
+                                )
+                                dao.upsert(demo)
+                                selected = demo
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("پخش فیلم نمونه داخل برنامه")
+                }
+                Spacer(Modifier.height(12.dp))
                 if (videos.isNotEmpty()) {
                     OutlinedTextField(
                         value = searchQuery,
