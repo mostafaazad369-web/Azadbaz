@@ -97,18 +97,18 @@ fun LootiApp() {
     }
 
     Scaffold(
-        containerColor = Color(0xFF101114),
+        containerColor = Color(0xFF0B1020),
         floatingActionButton = {
             if (tab == 0) {
                 FloatingActionButton(
                     onClick = { picker.launch(arrayOf("video/*")) },
-                    containerColor = Color(0xFFFF6B35),
+                    containerColor = Color(0xFF43E6D0),
                     contentColor = Color.White
                 ) { Icon(Icons.Default.Add, contentDescription = "افزودن ویدئو") }
             }
         },
         bottomBar = {
-            NavigationBar(containerColor = Color(0xFF1A1C20)) {
+            NavigationBar(containerColor = Color(0xFF151F33)) {
                 NavigationBarItem(
                     selected = tab == 0, onClick = { tab = 0 },
                     icon = { Icon(Icons.Default.Folder, null) }, label = { Text("کتابخانه") }
@@ -126,7 +126,7 @@ fun LootiApp() {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(24.dp))
-            Text("LOOTI", color = Color(0xFFFF6B35), fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable {
+            Text("LOOTI", color = Color(0xFF43E6D0), fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable {
                 adminTapCount += 1
                 if (adminTapCount >= 7) {
                     adminTapCount = 0
@@ -141,7 +141,7 @@ fun LootiApp() {
             Spacer(Modifier.height(8.dp))
             Text(
                 when (tab) { 0 -> "ویدئوهای خودت را از حافظه انتخاب کن."; 1 -> "تنظیمات برنامه"; else -> "ویدئوهایی که اخیراً تماشا کرده‌ای." },
-                color = Color.LightGray
+                color = Color(0xFFB8C5DC)
             )
             Spacer(Modifier.height(20.dp))
             if (tab == 0) {
@@ -157,10 +157,10 @@ fun LootiApp() {
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Color.White,
                             unfocusedTextColor = Color.White,
-                            focusedBorderColor = Color(0xFFFF6B35),
-                            unfocusedBorderColor = Color.DarkGray,
-                            focusedLabelColor = Color(0xFFFF6B35),
-                            unfocusedLabelColor = Color.LightGray
+                            focusedBorderColor = Color(0xFF43E6D0),
+                            unfocusedBorderColor = Color(0xFF40516F),
+                            focusedLabelColor = Color(0xFF43E6D0),
+                            unfocusedLabelColor = Color(0xFFB8C5DC)
                         )
                     )
                     Spacer(Modifier.height(8.dp))
@@ -190,21 +190,21 @@ fun LootiApp() {
                 if (videos.isEmpty()) {
                     Box(
                         Modifier.fillMaxWidth().weight(1f)
-                            .background(Color(0xFF1A1C20), RoundedCornerShape(20.dp))
+                            .background(Color(0xFF151F33), RoundedCornerShape(20.dp))
                             .clickable { picker.launch(arrayOf("video/*")) },
                         contentAlignment = Alignment.Center
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Default.Folder, null, tint = Color(0xFFFF6B35), modifier = Modifier.size(44.dp))
+                            Icon(Icons.Default.Folder, null, tint = Color(0xFF43E6D0), modifier = Modifier.size(44.dp))
                             Spacer(Modifier.height(12.dp))
                             Text("هنوز ویدئویی اضافه نشده", color = Color.White, fontWeight = FontWeight.SemiBold)
-                            Text("برای انتخاب ویدئو لمس کن", color = Color.LightGray, fontSize = 13.sp)
+                            Text("برای انتخاب ویدئو لمس کن", color = Color(0xFFB8C5DC), fontSize = 13.sp)
                         }
                     }
                 } else {
                     if (visibleVideos.isEmpty()) {
                         Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                            Text("نتیجه‌ای برای جست‌وجوی شما پیدا نشد.", color = Color.LightGray)
+                            Text("نتیجه‌ای برای جست‌وجوی شما پیدا نشد.", color = Color(0xFFB8C5DC))
                         }
                     } else {
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -244,7 +244,7 @@ fun LootiApp() {
                         Modifier.fillMaxWidth().weight(1f),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("هنوز ویدئویی تماشا نکرده‌ای.", color = Color.LightGray)
+                        Text("هنوز ویدئویی تماشا نکرده‌ای.", color = Color(0xFFB8C5DC))
                     }
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -325,7 +325,7 @@ private fun VideoLibraryItem(
 
     Column(
         Modifier.fillMaxWidth()
-            .background(Color(0xFF1A1C20), RoundedCornerShape(16.dp))
+            .background(Color(0xFF151F33), RoundedCornerShape(22.dp))
             .clickable(onClick = onOpen)
             .padding(12.dp)
     ) {
@@ -340,10 +340,10 @@ private fun VideoLibraryItem(
             } else {
                 Box(
                     Modifier.size(width = 104.dp, height = 68.dp)
-                        .background(Color(0xFF303238), RoundedCornerShape(8.dp)),
+                        .background(Color(0xFF25334D), RoundedCornerShape(8.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.Folder, null, tint = Color(0xFFFF6B35))
+                    Icon(Icons.Default.Folder, null, tint = Color(0xFF43E6D0))
                 }
             }
             Spacer(Modifier.width(12.dp))
@@ -351,7 +351,7 @@ private fun VideoLibraryItem(
                 Text(video.title, color = Color.White, maxLines = 2)
                 Text(
                     if (video.durationMs > 0L) formatTime(video.durationMs) else "ویدئوی محلی",
-                    color = Color.LightGray,
+                    color = Color(0xFFB8C5DC),
                     fontSize = 11.sp
                 )
             }
@@ -376,18 +376,18 @@ private fun VideoLibraryItem(
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier.fillMaxWidth(),
-                color = Color(0xFFFF6B35),
-                trackColor = Color(0xFF383A40)
+                color = Color(0xFF43E6D0),
+                trackColor = Color(0xFF33415C)
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 formatTime(video.lastPositionMs) + " / " + formatTime(video.durationMs),
-                color = Color.LightGray,
+                color = Color(0xFFB8C5DC),
                 fontSize = 11.sp
             )
         } else {
             Spacer(Modifier.height(4.dp))
-            Text("برای ادامه پخش لمس کن", color = Color.LightGray, fontSize = 11.sp)
+            Text("برای ادامه پخش لمس کن", color = Color(0xFFB8C5DC), fontSize = 11.sp)
         }
     }
 
