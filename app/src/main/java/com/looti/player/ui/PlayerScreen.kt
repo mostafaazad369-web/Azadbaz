@@ -51,6 +51,7 @@ fun PlayerScreen(
     var playbackSpeed by remember(uri) { mutableFloatStateOf(1f) }
     var screenLocked by remember(uri) { mutableStateOf(false) }
     var isFullscreen by remember(uri) { mutableStateOf(false) }
+    var fullscreenControlsVisible by remember(uri) { mutableStateOf(true) }
 
     val subtitlePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -74,6 +75,7 @@ fun PlayerScreen(
     }
 
     LaunchedEffect(isFullscreen, activity) {
+        fullscreenControlsVisible = true
         activity?.requestedOrientation =
             if (isFullscreen) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -87,6 +89,13 @@ fun PlayerScreen(
             controller.hide(WindowInsetsCompat.Type.systemBars())
         } else {
             controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    LaunchedEffect(isFullscreen, fullscreenControlsVisible) {
+        if (isFullscreen && fullscreenControlsVisible) {
+            delay(2_500)
+            fullscreenControlsVisible = false
         }
     }
 
@@ -225,16 +234,25 @@ fun PlayerScreen(
                     PlayerView(viewContext).apply {
                         player = exoPlayer
                         useController = !screenLocked
+                        controllerShowTimeoutMs = 2_500
+                        controllerAutoShow = true
+                        controllerHideOnTouch = true
+                        setControllerVisibilityListener { visibility ->
+                            fullscreenControlsVisible = visibility == android.view.View.VISIBLE
+                        }
                     }
                 },
                 update = {
                     it.player = exoPlayer
                     it.useController = !screenLocked
+                    it.controllerShowTimeoutMs = 2_500
+                    if (isFullscreen && fullscreenControlsVisible) it.showController()
+                    else if (isFullscreen) it.hideController()
                 },
                 modifier = Modifier.fillMaxSize()
             )
 
-            Row(
+            if (!isFullscreen || fullscreenControlsVisible) Row(
                 modifier = Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
