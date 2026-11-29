@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.Mac
@@ -43,8 +44,8 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun verifyAdminPin(pin: String): Boolean {
-        if (pin.length !in 6..12 || pin.any { !it.isDigit() }) return false
-        val encoded = context.settingsDataStore.data.map { it[adminPinHashKey] }.firstOrNullValue() ?: return false
+        if (pin.length !in 6..12 || pin.any { it !in '0'..'9' }) return false
+        val encoded = context.settingsDataStore.data.first()[adminPinHashKey] ?: return false
         val parts = encoded.split("$")
         if (parts.size != 4 || parts[0] != FORMAT) return false
         val iterations = parts[1].toIntOrNull() ?: return false
@@ -56,9 +57,6 @@ class SettingsStore(private val context: Context) {
             MessageDigest.isEqual(expected, actual)
         }.getOrDefault(false)
     }
-
-    private suspend fun <T> Flow<T>.firstOrNullValue(): T? =
-        kotlinx.coroutines.flow.first(this)
 
     private fun pbkdf2HmacSha256(password: ByteArray, salt: ByteArray, iterations: Int, outputBytes: Int): ByteArray {
         val mac = Mac.getInstance("HmacSHA256")
