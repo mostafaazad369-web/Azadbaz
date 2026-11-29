@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         VideoEntity::class, CategoryEntity::class, OnlineSourceEntity::class,
         OnlineVideoEntity::class, AdultLibraryEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class LootiDatabase : RoomDatabase() {
@@ -44,11 +44,31 @@ abstract class LootiDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "INSERT OR IGNORE INTO adult_library (name, url, entryType, category, sourceUrl, addedAt, lastSyncAt) " +
+                        "VALUES ('Taktube', 'https://www.taktube.net/', 'SOURCE_WEBSITE', 'بدون دسته', NULL, 0, 0)"
+                )
+            }
+        }
+
+        private val SEED_DEFAULT_WEBSITE = object : RoomDatabase.Callback() {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                super.onCreate(db)
+                db.execSQL(
+                    "INSERT OR IGNORE INTO adult_library (name, url, entryType, category, sourceUrl, addedAt, lastSyncAt) " +
+                        "VALUES ('Taktube', 'https://www.taktube.net/', 'SOURCE_WEBSITE', 'بدون دسته', NULL, 0, 0)"
+                )
+            }
+        }
+
         @Volatile private var INSTANCE: LootiDatabase? = null
         fun getInstance(context: Context): LootiDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(context.applicationContext, LootiDatabase::class.java, "looti-player.db")
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addCallback(SEED_DEFAULT_WEBSITE)
                     .build().also { INSTANCE = it }
             }
     }

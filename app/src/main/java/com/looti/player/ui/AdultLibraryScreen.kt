@@ -1,5 +1,7 @@
 package com.looti.player.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.*
@@ -95,7 +97,14 @@ fun AdultLibraryScreen(dao: AdultLibraryDao, onPlay: (String, String) -> Unit) {
                             val syncText = if (source.lastSyncAt == 0L) "هنوز انجام نشده" else DateFormat.getDateTimeInstance().format(Date(source.lastSyncAt))
                             Text("آخرین همگام‌سازی: " + syncText, style = MaterialTheme.typography.labelSmall)
                             Row {
-                                if (source.entryType == "SOURCE_DIRECT") {
+                                if (source.entryType == "SOURCE_WEBSITE") {
+                                    TextButton(onClick = {
+                                        runCatching {
+                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(source.url))
+                                            context.startActivity(Intent.createChooser(intent, "بازکردن وب‌سایت"))
+                                        }.onFailure { message = "مرورگر مناسبی برای بازکردن سایت پیدا نشد." }
+                                    }) { Text("بازکردن سایت") }
+                                } else if (source.entryType == "SOURCE_DIRECT") {
                                     TextButton(onClick = { onPlay(source.url, source.name) }) { Icon(Icons.Default.PlayArrow, null); Text("پخش") }
                                 } else {
                                     TextButton(onClick = {
@@ -173,7 +182,12 @@ fun AdultLibraryScreen(dao: AdultLibraryDao, onPlay: (String, String) -> Unit) {
     if (showAddDialog) {
         AddAdultSourceDialog(onDismiss = { showAddDialog = false }, onAdd = { name, url, type ->
             scope.launch {
-                val kind = when (type) { "RSS" -> "SOURCE_RSS"; "JSON_API" -> "SOURCE_JSON"; else -> "SOURCE_DIRECT" }
+                val kind = when (type) {
+                    "WEBSITE" -> "SOURCE_WEBSITE"
+                    "RSS" -> "SOURCE_RSS"
+                    "JSON_API" -> "SOURCE_JSON"
+                    else -> "SOURCE_DIRECT"
+                }
                 dao.upsert(AdultLibraryEntity(name = name, url = url, entryType = kind))
                 message = "منبع به کتابخانه مستقل اضافه شد."
             }
@@ -186,7 +200,7 @@ fun AdultLibraryScreen(dao: AdultLibraryDao, onPlay: (String, String) -> Unit) {
 private fun AddAdultSourceDialog(onDismiss: () -> Unit, onAdd: (String, String, String) -> Unit) {
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
-    var type by remember { mutableStateOf("DIRECT") }
+    var type by remember { mutableStateOf("WEBSITE") }
     var expanded by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -196,14 +210,14 @@ private fun AddAdultSourceDialog(onDismiss: () -> Unit, onAdd: (String, String, 
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("نام منبع") })
                 OutlinedTextField(value = url, onValueChange = { url = it.trim() }, label = { Text("آدرس HTTPS") })
                 Box {
-                    OutlinedButton(onClick = { expanded = true }) { Text(when(type) { "RSS" -> "RSS"; "JSON_API" -> "JSON API"; else -> "لینک مستقیم" }) }
+                    OutlinedButton(onClick = { expanded = true }) { Text(when(type) { "WEBSITE" -> "وب‌سایت"; "RSS" -> "RSS"; "JSON_API" -> "JSON API"; else -> "لینک مستقیم ویدئو" }) }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        listOf("DIRECT" to "لینک مستقیم", "RSS" to "RSS رسمی", "JSON_API" to "API رسمی JSON").forEach { pair ->
+                        listOf("WEBSITE" to "وب‌سایت (بازکردن در مرورگر)", "DIRECT" to "لینک مستقیم ویدئو", "RSS" to "RSS رسمی", "JSON_API" to "API رسمی JSON").forEach { pair ->
                             DropdownMenuItem(text = { Text(pair.second) }, onClick = { type = pair.first; expanded = false })
                         }
                     }
                 }
-                Text("برای همگام‌سازی خودکار باید منبع، RSS یا API رسمی و قابل دسترس ارائه کند.", style = MaterialTheme.typography.bodySmall)
+                Text("آدرس صفحه اصلی وب‌سایت فقط در مرورگر باز می‌شود و لینک پخش ویدئو محسوب نمی‌شود. همگام‌سازی فقط با RSS یا API رسمی و مجاز انجام می‌شود.", style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = { TextButton(onClick = { onAdd(name.trim(), url.trim(), type) }, enabled = name.isNotBlank() && url.startsWith("https://", true)) { Text("ذخیره") } },
