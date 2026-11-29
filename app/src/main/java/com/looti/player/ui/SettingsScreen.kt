@@ -82,7 +82,7 @@ fun SettingsScreen() {
                         singleLine = true
                     )
                     OutlinedTextField(
-                        value = confirmPin, onValueChange = { confirmPin = it.filter(Char::isDigit).take(12) },
+                        value = confirmPin, onValueChange = { confirmPin = it.filter { ch -> ch in '0'..'9' }.take(12) },
                         modifier = Modifier.fillMaxWidth(), label = { Text("تکرار PIN") },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -109,7 +109,7 @@ fun SettingsScreen() {
                 } else if (!unlocked) {
                     Text("برای ورود به پنل مدیریت، PIN خود را وارد کنید.")
                     OutlinedTextField(
-                        value = loginPin, onValueChange = { loginPin = it.filter(Char::isDigit).take(12) },
+                        value = loginPin, onValueChange = { loginPin = it.filter { ch -> ch in '0'..'9' }.take(12) },
                         modifier = Modifier.fillMaxWidth(), label = { Text("PIN مدیر") },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
