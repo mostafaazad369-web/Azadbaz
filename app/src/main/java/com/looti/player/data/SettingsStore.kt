@@ -9,6 +9,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.Mac
@@ -32,14 +34,16 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setAdminPin(pin: String) {
         require(pin.matches(Regex("[0-9]{6,12}"))) { "PIN must contain 6 to 12 digits" }
-        val salt = ByteArray(SALT_BYTES).also { SecureRandom().nextBytes(it) }
-        val derived = pbkdf2HmacSha256(pin.toByteArray(Charsets.UTF_8), salt, ITERATIONS, KEY_BITS / 8)
-        val encoded = listOf(
-            FORMAT,
-            ITERATIONS.toString(),
-            Base64.encodeToString(salt, Base64.NO_WRAP),
-            Base64.encodeToString(derived, Base64.NO_WRAP)
-        ).joinToString("$")
+        val encoded = withContext(Dispatchers.Default) {
+            val salt = ByteArray(SALT_BYTES).also { SecureRandom().nextBytes(it) }
+            val derived = pbkdf2HmacSha256(pin.toByteArray(Charsets.UTF_8), salt, ITERATIONS, KEY_BITS / 8)
+            listOf(
+                FORMAT,
+                ITERATIONS.toString(),
+                Base64.encodeToString(salt, Base64.NO_WRAP),
+                Base64.encodeToString(derived, Base64.NO_WRAP)
+            ).joinToString("$")
+        }
         context.settingsDataStore.edit { it[adminPinHashKey] = encoded }
     }
 
@@ -53,7 +57,9 @@ class SettingsStore(private val context: Context) {
         return runCatching {
             val salt = Base64.decode(parts[2], Base64.NO_WRAP)
             val expected = Base64.decode(parts[3], Base64.NO_WRAP)
-            val actual = pbkdf2HmacSha256(pin.toByteArray(Charsets.UTF_8), salt, iterations, expected.size)
+            val actual = withContext(Dispatchers.Default) {
+                pbkdf2HmacSha256(pin.toByteArray(Charsets.UTF_8), salt, iterations, expected.size)
+            }
             MessageDigest.isEqual(expected, actual)
         }.getOrDefault(false)
     }
