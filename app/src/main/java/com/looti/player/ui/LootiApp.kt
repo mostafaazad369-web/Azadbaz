@@ -59,6 +59,10 @@ fun LootiApp() {
         PlayerScreen(
             uri = Uri.parse(video.uri),
             title = video.title,
+            startPositionMs = video.lastPositionMs,
+            onProgress = { position, duration ->
+                scope.launch { dao.updateProgress(video.uri, position, duration) }
+            },
             onBack = { selected = null }
         )
         return
