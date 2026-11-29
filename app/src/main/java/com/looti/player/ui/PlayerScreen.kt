@@ -1,6 +1,8 @@
 package com.looti.player.ui
 
 import android.net.Uri
+import android.app.Activity
+import android.content.pm.ActivityInfo
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -10,6 +12,9 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.SubtitlesOff
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -22,6 +27,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.TrackSelectionDialogBuilder
 import kotlinx.coroutines.delay
 
 @Composable
@@ -37,6 +43,8 @@ fun PlayerScreen(
     var subtitleEnabled by remember(uri) { mutableStateOf(true) }
     var speedMenuExpanded by remember(uri) { mutableStateOf(false) }
     var playbackSpeed by remember(uri) { mutableFloatStateOf(1f) }
+    var screenLocked by remember(uri) { mutableStateOf(false) }
+    var landscapeMode by remember(uri) { mutableStateOf(false) }
     val subtitlePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { picked ->
@@ -111,6 +119,7 @@ fun PlayerScreen(
         onDispose {
             val duration = exoPlayer.duration.takeIf { it > 0L } ?: 0L
             onProgress(exoPlayer.currentPosition.coerceAtLeast(0L), duration)
+            (context as? Activity)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             exoPlayer.release()
         }
     }
@@ -153,6 +162,18 @@ fun PlayerScreen(
                     }
                 }
             }
+            OutlinedButton(onClick = {
+                TrackSelectionDialogBuilder(context, "انتخاب ترک صوتی", exoPlayer, C.TRACK_TYPE_AUDIO)
+                    .build().show()
+            }) {
+                Text("ترک صوتی")
+            }
+            OutlinedButton(onClick = {
+                TrackSelectionDialogBuilder(context, "انتخاب زیرنویس", exoPlayer, C.TRACK_TYPE_TEXT)
+                    .build().show()
+            }) {
+                Text("ترک زیرنویس")
+            }
             OutlinedButton(onClick = { subtitleEnabled = !subtitleEnabled }) {
                 Icon(
                     if (subtitleEnabled) Icons.Default.Subtitles else Icons.Default.SubtitlesOff,
@@ -162,15 +183,55 @@ fun PlayerScreen(
                 Text(if (subtitleEnabled) "زیرنویس روشن" else "زیرنویس خاموش")
             }
         }
-        AndroidView(
-            factory = { viewContext ->
-                PlayerView(viewContext).apply {
-                    player = exoPlayer
-                    useController = true
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            AndroidView(
+                factory = { viewContext ->
+                    PlayerView(viewContext).apply {
+                        player = exoPlayer
+                        useController = !screenLocked
+                    }
+                },
+                update = {
+                    it.player = exoPlayer
+                    it.useController = !screenLocked
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+            Row(
+                modifier = Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                IconButton(
+                    onClick = {
+                        landscapeMode = !landscapeMode
+                        (context as? Activity)?.requestedOrientation =
+                            if (landscapeMode) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                            else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    }
+                ) {
+                    Icon(Icons.Default.ScreenRotation, contentDescription = "چرخش صفحه", tint = Color.White)
                 }
-            },
-            update = { it.player = exoPlayer },
-            modifier = Modifier.fillMaxWidth().weight(1f)
-        )
+                IconButton(onClick = { screenLocked = !screenLocked }) {
+                    Icon(
+                        if (screenLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                        contentDescription = if (screenLocked) "بازکردن قفل کنترل‌ها" else "قفل کنترل‌ها",
+                        tint = Color.White
+                    )
+                }
+            }
+            if (screenLocked) {
+                Surface(
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(12.dp),
+                    color = Color(0xCC202127),
+                    shape = MaterialTheme.shapes.large
+                ) {
+                    TextButton(onClick = { screenLocked = false }) {
+                        Icon(Icons.Default.LockOpen, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("بازکردن قفل")
+                    }
+                }
+            }
+        }
     }
 }
