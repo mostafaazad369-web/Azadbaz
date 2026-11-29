@@ -274,7 +274,7 @@ fun LootiApp() {
                     showAdminPanel = showAdminPanel,
                     onCloseAdminPanel = { showAdminPanel = false }
                 )
-            } else {
+            } else if (tab == 2) {
                 if (history.isEmpty()) {
                     Box(
                         Modifier.fillMaxWidth().weight(1f),
