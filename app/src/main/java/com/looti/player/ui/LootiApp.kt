@@ -12,7 +12,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -39,14 +38,21 @@ fun LootiApp() {
         videos = (videos + additions).distinctBy { it.uri }
     }
 
+    selected?.let { video ->
+        PlayerScreen(uri = video.uri, title = video.title, onBack = { selected = null })
+        return
+    }
+
     Scaffold(
         containerColor = Color(0xFF101114),
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = { picker.launch(arrayOf("video/*")) },
-                containerColor = Color(0xFFFF6B35),
-                contentColor = Color.White
-            ) { Icon(Icons.Default.Add, contentDescription = "افزودن ویدئو") }
+            if (tab == 0) {
+                FloatingActionButton(
+                    onClick = { picker.launch(arrayOf("video/*")) },
+                    containerColor = Color(0xFFFF6B35),
+                    contentColor = Color.White
+                ) { Icon(Icons.Default.Add, contentDescription = "افزودن ویدئو") }
+            }
         },
         bottomBar = {
             NavigationBar(containerColor = Color(0xFF1A1C20)) {
@@ -61,9 +67,7 @@ fun LootiApp() {
             }
         }
     ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
-        ) {
+        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(24.dp))
             Text("LOOTI", color = Color(0xFFFF6B35), fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Text(
@@ -101,7 +105,7 @@ fun LootiApp() {
                                     .padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.PlayArrow, null, tint = Color(0xFFFF6B35))
+                                Icon(Icons.Default.Folder, null, tint = Color(0xFFFF6B35))
                                 Spacer(Modifier.width(12.dp))
                                 Text(video.title, color = Color.White, modifier = Modifier.weight(1f))
                             }
@@ -111,18 +115,8 @@ fun LootiApp() {
             } else {
                 Text("Looti Player نسخه 1.0.0", color = Color.White)
                 Spacer(Modifier.height(8.dp))
-                Text("انتخاب فایل با دسترسی امن Android (SAF)", color = Color.LightGray)
+                Text("پخش ویدئو با Media3 و انتخاب فایل امن Android", color = Color.LightGray)
             }
         }
-    }
-    selected?.let { video ->
-        AlertDialog(
-            onDismissRequest = { selected = null },
-            title = { Text("پخش ویدئو") },
-            text = { Text("فایل انتخاب شد: ${video.title}\nماژول پخش Media3 در مرحله بعد تکمیل می‌شود.") },
-            confirmButton = {
-                TextButton(onClick = { selected = null }) { Text("باشه") }
-            }
-        )
     }
 }
