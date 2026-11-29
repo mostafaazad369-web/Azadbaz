@@ -237,9 +237,9 @@ fun PlayerScreen(
                         controllerShowTimeoutMs = 2_500
                         controllerAutoShow = true
                         controllerHideOnTouch = true
-                        setControllerVisibilityListener { visibility ->
+                        setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility: Int ->
                             fullscreenControlsVisible = visibility == android.view.View.VISIBLE
-                        }
+                        })
                     }
                 },
                 update = {
