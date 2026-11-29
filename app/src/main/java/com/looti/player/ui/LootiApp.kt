@@ -246,7 +246,15 @@ fun LootiApp() {
                                     }
                                 },
                                 onDelete = {
-                                    scope.launch { dao.delete(video.uri) }
+                                    scope.launch {
+                                        runCatching {
+                                            context.contentResolver.releasePersistableUriPermission(
+                                                Uri.parse(video.uri),
+                                                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                            )
+                                        }
+                                        dao.delete(video.uri)
+                                    }
                                 }
                             )
                         }
