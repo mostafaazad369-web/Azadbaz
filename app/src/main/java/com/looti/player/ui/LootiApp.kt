@@ -22,15 +22,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
-
-private data class VideoItem(val uri: Uri, val title: String)
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.looti.player.data.LootiDatabase
+import com.looti.player.data.VideoEntity
+import kotlinx.coroutines.launch
 
 @Composable
 fun LootiApp() {
-    var videos by remember { mutableStateOf(listOf<VideoItem>()) }
-    var selected by remember { mutableStateOf<VideoItem?>(null) }
-    var tab by remember { mutableStateOf(0) }
     val context = LocalContext.current
+    val dao = remember(context) { LootiDatabase.getInstance(context).videoDao() }
+    val videos by dao.observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
+    val scope = rememberCoroutineScope()
+    var selected by remember { mutableStateOf<VideoEntity?>(null) }
+    var tab by remember { mutableStateOf(0) }
+
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
@@ -41,14 +46,22 @@ fun LootiApp() {
                 )
             }
         }
-        val additions = uris.map { uri ->
-            VideoItem(uri, uri.lastPathSegment?.substringAfterLast('/') ?: "ویدئوی جدید")
+        scope.launch {
+            dao.upsertAll(uris.map { uri ->
+                VideoEntity(
+                    uri = uri.toString(),
+                    title = uri.lastPathSegment?.substringAfterLast('/') ?: "ویدئوی جدید"
+                )
+            })
         }
-        videos = (videos + additions).distinctBy { it.uri }
     }
 
     selected?.let { video ->
-        PlayerScreen(uri = video.uri, title = video.title, onBack = { selected = null })
+        PlayerScreen(
+            uri = Uri.parse(video.uri),
+            title = video.title,
+            onBack = { selected = null }
+        )
         return
     }
 
@@ -106,7 +119,7 @@ fun LootiApp() {
                     }
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(videos) { video ->
+                        items(videos, key = { it.uri }) { video ->
                             Row(
                                 Modifier.fillMaxWidth()
                                     .background(Color(0xFF1A1C20), RoundedCornerShape(16.dp))
@@ -124,7 +137,7 @@ fun LootiApp() {
             } else {
                 Text("Looti Player نسخه 1.0.0", color = Color.White)
                 Spacer(Modifier.height(8.dp))
-                Text("پخش ویدئو با Media3 و انتخاب فایل امن Android", color = Color.LightGray)
+                Text("پخش ویدئو با Media3؛ کتابخانه با Room ذخیره می‌شود.", color = Color.LightGray)
             }
         }
     }
