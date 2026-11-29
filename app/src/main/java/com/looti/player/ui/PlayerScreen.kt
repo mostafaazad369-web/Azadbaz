@@ -125,7 +125,7 @@ fun PlayerScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().background(Color(0xFF101114))) {
-        Row(
+        if (!screenLocked) Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.Start
         ) {
@@ -137,7 +137,7 @@ fun PlayerScreen(
                 Text("افزودن زیرنویس", color = Color(0xFFFFB36B))
             }
         }
-        Row(
+        if (!screenLocked) Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
