@@ -22,19 +22,31 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import androidx.fragment.app.FragmentActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import com.looti.player.data.ProfileDao
+import com.looti.player.data.ProfileEntity
+import java.util.concurrent.Executor
+import java.util.UUID
 import com.looti.player.data.SettingsStore
 import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
     showAdminPanel: Boolean = false,
-    onCloseAdminPanel: () -> Unit = {}
+    onCloseAdminPanel: () -> Unit = {},
+    profileDao: ProfileDao? = null
 ) {
     val context = LocalContext.current
     val store = remember(context) { SettingsStore(context) }
     val ageConfirmed by store.ageConfirmed.collectAsState(initial = false)
     val hasPin by store.hasAdminPin.collectAsState(initial = false)
     val scope = rememberCoroutineScope()
+    val activity = context as? FragmentActivity
+    val profiles by (profileDao?.observeProfiles() ?: kotlinx.coroutines.flow.flowOf(emptyList())).collectAsState(initial = emptyList())
+    var newProfileName by remember { mutableStateOf("") }
+    var biometricMessage by remember { mutableStateOf<String?>(null) }
 
     var newPin by remember { mutableStateOf("") }
     var confirmPin by remember { mutableStateOf("") }
@@ -135,6 +147,85 @@ fun SettingsScreen(
                 } else {
                     Text("دسترسی مدیریت فعال است.")
                     Text("PIN به‌صورت متن خام ذخیره نمی‌شود؛ از نمک تصادفی و PBKDF2-HMAC-SHA256 استفاده می‌شود.")
+                    if (activity != null && BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS) {
+                        Button(
+                            onClick = {
+                                val executor: Executor = context.mainExecutor
+                                val prompt = BiometricPrompt(activity, executor, object : BiometricPrompt.AuthenticationCallback() {
+                                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                                        biometricMessage = "اثر انگشت تأیید شد."
+                                    }
+                                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                                        biometricMessage = "احراز هویت انجام نشد: $errString"
+                                    }
+                                    override fun onAuthenticationFailed() {
+                                        biometricMessage = "اثر انگشت شناسایی نشد؛ دوباره تلاش کن."
+                                    }
+                                })
+                                prompt.authenticate(
+                                    BiometricPrompt.PromptInfo.Builder()
+                                        .setTitle("تأیید مدیر Looti")
+                                        .setSubtitle("برای تأیید دسترسی مدیریتی از اثر انگشت استفاده کن")
+                                        .setNegativeButtonText("انصراف")
+                                        .build()
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("تأیید مدیر با اثر انگشت") }
+                    } else {
+                        Text("اثر انگشت قوی روی این دستگاه در دسترس نیست؛ ورود با PIN فعال می‌ماند.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    biometricMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                    if (profileDao != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("مدیریت پروفایل‌های محلی", style = MaterialTheme.typography.titleMedium)
+                        Text("پروفایل‌ها فقط روی همین دستگاه ذخیره می‌شوند. هر پروفایل فهرست ویدئوهای شخصی جداگانه خواهد داشت.", style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(
+                            value = newProfileName,
+                            onValueChange = { newProfileName = it.take(32) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("نام پروفایل جدید") },
+                            singleLine = true
+                        )
+                        Button(
+                            enabled = newProfileName.isNotBlank(),
+                            onClick = {
+                                val name = newProfileName.trim()
+                                scope.launch {
+                                    runCatching {
+                                        profileDao.insert(
+                                            ProfileEntity(
+                                                id = UUID.randomUUID().toString(),
+                                                name = name,
+                                                role = ProfileEntity.ROLE_USER
+                                            )
+                                        )
+                                    }.onSuccess {
+                                        newProfileName = ""
+                                        message = "پروفایل ساخته شد."
+                                    }.onFailure {
+                                        message = "ساخت پروفایل ناموفق بود."
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("ایجاد پروفایل") }
+                        profiles.filter { it.role == ProfileEntity.ROLE_USER }.forEach { profile ->
+                            androidx.compose.foundation.layout.Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                            ) {
+                                Text(profile.name, modifier = Modifier.weight(1f))
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        profileDao.deleteUserProfile(profile.id)
+                                        message = "پروفایل و فهرست رسانه‌های شخصی آن حذف شد."
+                                    }
+                                }) { Text("حذف") }
+                            }
+                        }
+                    }
                     OutlinedTextField(
                         value = newPin, onValueChange = { newPin = it.filter { ch -> ch in '0'..'9' }.take(12) },
                         modifier = Modifier.fillMaxWidth(), label = { Text("PIN جدید") },
