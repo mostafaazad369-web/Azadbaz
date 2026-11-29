@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -40,6 +41,7 @@ fun LootiApp() {
     val context = LocalContext.current
     val dao = remember(context) { LootiDatabase.getInstance(context).videoDao() }
     val videos by dao.observeAll().collectAsState(initial = emptyList())
+    val history by dao.observeHistory().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf<VideoEntity?>(null) }
     var tab by remember { mutableStateOf(0) }
@@ -113,6 +115,10 @@ fun LootiApp() {
                     selected = tab == 1, onClick = { tab = 1 },
                     icon = { Icon(Icons.Default.Settings, null) }, label = { Text("تنظیمات") }
                 )
+                NavigationBarItem(
+                    selected = tab == 2, onClick = { tab = 2 },
+                    icon = { Icon(Icons.Default.History, null) }, label = { Text("تاریخچه") }
+                )
             }
         }
     ) { padding ->
@@ -120,12 +126,12 @@ fun LootiApp() {
             Spacer(Modifier.height(24.dp))
             Text("LOOTI", color = Color(0xFFFF6B35), fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Text(
-                if (tab == 0) "کتابخانه ویدئو" else "تنظیمات",
+                when (tab) { 0 -> "کتابخانه ویدئو"; 1 -> "تنظیمات"; else -> "تاریخچه تماشا" },
                 color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                if (tab == 0) "ویدئوهای خودت را از حافظه انتخاب کن." else "نسخه اولیه پلیر",
+                when (tab) { 0 -> "ویدئوهای خودت را از حافظه انتخاب کن."; 1 -> "تنظیمات برنامه"; else -> "ویدئوهایی که اخیراً تماشا کرده‌ای." },
                 color = Color.LightGray
             )
             Spacer(Modifier.height(20.dp))
@@ -218,8 +224,34 @@ fun LootiApp() {
                         }
                     }
                 }
-            } else {
+            } else if (tab == 1) {
                 SettingsScreen()
+            } else {
+                if (history.isEmpty()) {
+                    Box(
+                        Modifier.fillMaxWidth().weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("هنوز ویدئویی تماشا نکرده‌ای.", color = Color.LightGray)
+                    }
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(history, key = { it.uri }) { video ->
+                            VideoLibraryItem(
+                                video = video,
+                                onOpen = { selected = video },
+                                onDuration = { duration ->
+                                    if (duration > 0L && duration != video.durationMs) {
+                                        scope.launch { dao.updateDuration(video.uri, duration) }
+                                    }
+                                },
+                                onDelete = {
+                                    scope.launch { dao.delete(video.uri) }
+                                }
+                            )
+                        }
+                    }
+                }
             }
         }
     }
