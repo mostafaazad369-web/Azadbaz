@@ -1,6 +1,8 @@
 package com.looti.player.ui
 
 import android.net.Uri
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -8,11 +10,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,6 +31,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.looti.player.data.LootiDatabase
 import com.looti.player.data.VideoEntity
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun LootiApp() {
@@ -185,30 +193,21 @@ fun LootiApp() {
                     } else {
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(visibleVideos, key = { it.uri }) { video ->
-                                Column(
-                                    Modifier.fillMaxWidth().background(Color(0xFF1A1C20), RoundedCornerShape(16.dp))
-                                        .clickable { selected = video }.padding(16.dp)
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Folder, null, tint = Color(0xFFFF6B35))
-                                        Spacer(Modifier.width(12.dp))
-                                        Text(video.title, color = Color.White, modifier = Modifier.weight(1f), maxLines = 2)
+                                VideoLibraryItem(
+                                    video = video,
+                                    onOpen = { selected = video },
+                                    onDelete = {
+                                        scope.launch {
+                                            runCatching {
+                                                context.contentResolver.releasePersistableUriPermission(
+                                                    Uri.parse(video.uri),
+                                                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                                )
+                                            }
+                                            dao.delete(video.uri)
+                                        }
                                     }
-                                    if (video.durationMs > 0L) {
-                                        Spacer(Modifier.height(10.dp))
-                                        val progress = (video.lastPositionMs.toFloat() / video.durationMs).coerceIn(0f, 1f)
-                                        LinearProgressIndicator(
-                                            progress = { progress }, modifier = Modifier.fillMaxWidth(),
-                                            color = Color(0xFFFF6B35), trackColor = Color(0xFF383A40)
-                                        )
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(formatTime(video.lastPositionMs) + " / " + formatTime(video.durationMs),
-                                            color = Color.LightGray, fontSize = 11.sp)
-                                    } else {
-                                        Spacer(Modifier.height(4.dp))
-                                        Text("برای ادامه پخش لمس کن", color = Color.LightGray, fontSize = 11.sp)
-                                    }
-                                }
+                                )
                             }
                         }
                     }
@@ -228,4 +227,114 @@ private fun formatTime(milliseconds: Long): String {
     val seconds = totalSeconds % 60L
     return if (hours > 0L) "%d:%02d:%02d".format(hours, minutes, seconds)
     else "%02d:%02d".format(minutes, seconds)
+}
+
+
+@Composable
+private fun VideoLibraryItem(
+    video: VideoEntity,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var menuExpanded by remember(video.uri) { mutableStateOf(false) }
+    var confirmDelete by remember(video.uri) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val thumbnail by produceState<Bitmap?>(initialValue = null, key1 = video.uri) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(context, Uri.parse(video.uri))
+                    retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                } finally {
+                    retriever.release()
+                }
+            }.getOrNull()
+        }
+    }
+
+    Column(
+        Modifier.fillMaxWidth()
+            .background(Color(0xFF1A1C20), RoundedCornerShape(16.dp))
+            .clickable(onClick = onOpen)
+            .padding(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (thumbnail != null) {
+                Image(
+                    bitmap = thumbnail!!.asImageBitmap(),
+                    contentDescription = "تصویر بندانگشتی ${video.title}",
+                    modifier = Modifier.size(width = 104.dp, height = 68.dp),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Box(
+                    Modifier.size(width = 104.dp, height = 68.dp)
+                        .background(Color(0xFF303238), RoundedCornerShape(8.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Folder, null, tint = Color(0xFFFF6B35))
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(video.title, color = Color.White, maxLines = 2)
+                Text(
+                    if (video.durationMs > 0L) formatTime(video.durationMs) else "ویدئوی محلی",
+                    color = Color.LightGray,
+                    fontSize = 11.sp
+                )
+            }
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "گزینه‌های ویدئو", tint = Color.White)
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text("حذف از کتابخانه") },
+                        onClick = {
+                            menuExpanded = false
+                            confirmDelete = true
+                        }
+                    )
+                }
+            }
+        }
+        if (video.durationMs > 0L) {
+            Spacer(Modifier.height(10.dp))
+            val progress = (video.lastPositionMs.toFloat() / video.durationMs).coerceIn(0f, 1f)
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth(),
+                color = Color(0xFFFF6B35),
+                trackColor = Color(0xFF383A40)
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                formatTime(video.lastPositionMs) + " / " + formatTime(video.durationMs),
+                color = Color.LightGray,
+                fontSize = 11.sp
+            )
+        } else {
+            Spacer(Modifier.height(4.dp))
+            Text("برای ادامه پخش لمس کن", color = Color.LightGray, fontSize = 11.sp)
+        }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("حذف از کتابخانه؟") },
+            text = { Text("«${video.title}» فقط از فهرست Looti حذف می‌شود و فایل اصلی دستگاه پاک نخواهد شد.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    onDelete()
+                }) { Text("حذف") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("انصراف") }
+            }
+        )
+    }
 }
