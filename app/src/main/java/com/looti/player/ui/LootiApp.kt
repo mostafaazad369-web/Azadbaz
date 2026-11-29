@@ -196,6 +196,11 @@ fun LootiApp() {
                                 VideoLibraryItem(
                                     video = video,
                                     onOpen = { selected = video },
+                                    onDuration = { duration ->
+                                        if (duration > 0L && duration != video.durationMs) {
+                                            scope.launch { dao.updateDuration(video.uri, duration) }
+                                        }
+                                    },
                                     onDelete = {
                                         scope.launch {
                                             runCatching {
@@ -230,28 +235,40 @@ private fun formatTime(milliseconds: Long): String {
 }
 
 
+private data class VideoPreview(val bitmap: Bitmap?, val durationMs: Long)
+
 @Composable
 private fun VideoLibraryItem(
     video: VideoEntity,
     onOpen: () -> Unit,
+    onDuration: (Long) -> Unit,
     onDelete: () -> Unit
 ) {
     var menuExpanded by remember(video.uri) { mutableStateOf(false) }
     var confirmDelete by remember(video.uri) { mutableStateOf(false) }
     val context = LocalContext.current
-    val thumbnail by produceState<Bitmap?>(initialValue = null, key1 = video.uri) {
+    val preview by produceState<VideoPreview?>(initialValue = null, key1 = video.uri) {
         value = withContext(Dispatchers.IO) {
             runCatching {
                 val retriever = MediaMetadataRetriever()
                 try {
                     retriever.setDataSource(context, Uri.parse(video.uri))
-                    retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                        ?.toLongOrNull() ?: 0L
+                    val frame = retriever.getFrameAtTime(
+                        1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                    )
+                    VideoPreview(frame, duration)
                 } finally {
                     retriever.release()
                 }
             }.getOrNull()
         }
     }
+    LaunchedEffect(preview?.durationMs) {
+        preview?.durationMs?.let(onDuration)
+    }
+    val thumbnail = preview?.bitmap
 
     Column(
         Modifier.fillMaxWidth()
