@@ -5,6 +5,11 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+val releaseStoreFile = System.getenv("LOOTI_STORE_FILE")
+val releaseStorePassword = System.getenv("LOOTI_STORE_PASSWORD")
+val releaseKeyAlias = System.getenv("LOOTI_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("LOOTI_KEY_PASSWORD")
+
 android {
     namespace = "com.looti.player"
     compileSdk = 35
@@ -15,6 +20,21 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = file(releaseStoreFile ?: "missing-release-key.jks")
+            storePassword = releaseStorePassword.orEmpty()
+            keyAlias = releaseKeyAlias.orEmpty()
+            keyPassword = releaseKeyPassword.orEmpty()
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+        }
     }
 
     buildFeatures { compose = true }
