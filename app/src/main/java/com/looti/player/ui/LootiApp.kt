@@ -145,6 +145,10 @@ fun LootiApp() {
                     selected = tab == 3, onClick = { tab = 3 },
                     icon = { Text("↗") }, label = { Text("آنلاین") }
                 )
+                NavigationBarItem(
+                    selected = tab == 4, onClick = { tab = 4 },
+                    icon = { Text("🔒") }, label = { Text("خصوصی") }
+                )
             }
         }
     ) { padding ->
@@ -159,12 +163,12 @@ fun LootiApp() {
                 }
             })
             Text(
-                when (tab) { 0 -> "کتابخانه ویدئو"; 1 -> "تنظیمات"; 2 -> "تاریخچه تماشا"; else -> "منابع آنلاین" },
+                when (tab) { 0 -> "کتابخانه ویدئو"; 1 -> "تنظیمات"; 2 -> "تاریخچه تماشا"; 3 -> "منابع آنلاین"; else -> "کتابخانه بزرگسالان" },
                 color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                when (tab) { 0 -> "ویدئوها را خودکار یا دستی دسته‌بندی کن."; 1 -> "تنظیمات برنامه"; 2 -> "ویدئوهایی که اخیراً تماشا کرده‌ای."; else -> "لینک مستقیم، RSS و APIهای مجاز" },
+                when (tab) { 0 -> "ویدئوها را خودکار یا دستی دسته‌بندی کن."; 1 -> "تنظیمات برنامه"; 2 -> "ویدئوهایی که اخیراً تماشا کرده‌ای."; 3 -> "لینک مستقیم، RSS و APIهای مجاز"; else -> "بخش مستقل و قفل‌شده" },
                 color = Color(0xFFB8C5DC)
             )
             Spacer(Modifier.height(20.dp))
@@ -310,7 +314,7 @@ fun LootiApp() {
                         }
                     }
                 }
-            } else {
+            } else if (tab == 3) {
                 OnlineSourcesScreen(
                     dao = onlineSourceDao,
                     onPlay = { url, title ->
@@ -319,6 +323,14 @@ fun LootiApp() {
                             dao.upsert(online)
                             selected = online
                         }
+                    }
+                )
+            } else {
+                AdultLibraryScreen(
+                    dao = database.adultLibraryDao(),
+                    onPlay = { url, title ->
+                        // Private playback is intentionally not inserted into the regular library/history.
+                        selected = VideoEntity(uri = url, title = title, category = "خصوصی")
                     }
                 )
             }
