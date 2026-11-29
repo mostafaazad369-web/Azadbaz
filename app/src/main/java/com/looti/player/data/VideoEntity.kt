@@ -10,5 +10,6 @@ data class VideoEntity(
     val addedAt: Long = System.currentTimeMillis(),
     val lastPositionMs: Long = 0L,
     val durationMs: Long = 0L,
-    val lastWatchedAt: Long = 0L
+    val lastWatchedAt: Long = 0L,
+    val category: String = "بدون دسته"
 )
