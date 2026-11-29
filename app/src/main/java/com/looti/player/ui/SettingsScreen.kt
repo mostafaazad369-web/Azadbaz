@@ -144,6 +144,33 @@ fun SettingsScreen(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(if (busy) "در حال بررسی..." else "ورود به پنل") }
+                    if (activity != null && BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS) {
+                        Button(
+                            onClick = {
+                                val prompt = BiometricPrompt(activity, context.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+                                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                                        unlocked = true
+                                        biometricMessage = "ورود مدیر با اثر انگشت موفق بود."
+                                    }
+                                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                                        biometricMessage = "احراز هویت انجام نشد: $errString"
+                                    }
+                                    override fun onAuthenticationFailed() {
+                                        biometricMessage = "اثر انگشت شناسایی نشد؛ دوباره تلاش کن."
+                                    }
+                                })
+                                prompt.authenticate(
+                                    BiometricPrompt.PromptInfo.Builder()
+                                        .setTitle("ورود مدیر Looti")
+                                        .setSubtitle("یا با PIN وارد شو")
+                                        .setNegativeButtonText("انصراف")
+                                        .build()
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("ورود مدیر با اثر انگشت") }
+                    }
+                    biometricMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                 } else {
                     Text("دسترسی مدیریت فعال است.")
                     Text("PIN به‌صورت متن خام ذخیره نمی‌شود؛ از نمک تصادفی و PBKDF2-HMAC-SHA256 استفاده می‌شود.")
