@@ -7,6 +7,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.SubtitlesOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -15,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -30,6 +34,9 @@ fun PlayerScreen(
 ) {
     val context = LocalContext.current
     var subtitleUri by remember(uri) { mutableStateOf<Uri?>(null) }
+    var subtitleEnabled by remember(uri) { mutableStateOf(true) }
+    var speedMenuExpanded by remember(uri) { mutableStateOf(false) }
+    var playbackSpeed by remember(uri) { mutableFloatStateOf(1f) }
     val subtitlePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { picked ->
@@ -75,10 +82,21 @@ fun PlayerScreen(
                     .setSubtitleConfigurations(listOf(subtitle))
                     .build()
                 exoPlayer.setMediaItem(item, position.coerceAtLeast(0L))
+                exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                    .buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitleEnabled).build()
                 exoPlayer.prepare()
                 exoPlayer.playWhenReady = wasPlaying
             }
         }
+    }
+
+    LaunchedEffect(exoPlayer, subtitleEnabled) {
+        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+            .buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitleEnabled).build()
+    }
+
+    LaunchedEffect(exoPlayer, playbackSpeed) {
+        exoPlayer.playbackParameters = PlaybackParameters(playbackSpeed, 1f)
     }
 
     LaunchedEffect(exoPlayer) {
@@ -107,7 +125,41 @@ fun PlayerScreen(
             }
             Text(title, color = Color.White, modifier = Modifier.padding(top = 12.dp).weight(1f))
             TextButton(onClick = { subtitlePicker.launch(arrayOf("application/x-subrip", "text/vtt", "text/plain")) }) {
-                Text("زیرنویس", color = Color(0xFFFFB36B))
+                Text("افزودن زیرنویس", color = Color(0xFFFFB36B))
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box {
+                OutlinedButton(onClick = { speedMenuExpanded = true }) {
+                    Icon(Icons.Default.Speed, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("سرعت ${playbackSpeed}x")
+                }
+                DropdownMenu(
+                    expanded = speedMenuExpanded,
+                    onDismissRequest = { speedMenuExpanded = false }
+                ) {
+                    listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { speed ->
+                        DropdownMenuItem(
+                            text = { Text("${speed}x") },
+                            onClick = {
+                                playbackSpeed = speed
+                                speedMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+            OutlinedButton(onClick = { subtitleEnabled = !subtitleEnabled }) {
+                Icon(
+                    if (subtitleEnabled) Icons.Default.Subtitles else Icons.Default.SubtitlesOff,
+                    contentDescription = null
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(if (subtitleEnabled) "زیرنویس روشن" else "زیرنویس خاموش")
             }
         }
         AndroidView(
