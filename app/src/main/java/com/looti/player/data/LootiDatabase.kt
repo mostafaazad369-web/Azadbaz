@@ -39,6 +39,7 @@ abstract class LootiDatabase : RoomDatabase() {
                         "isBuiltIn INTEGER NOT NULL DEFAULT 0, " +
                         "createdAt INTEGER NOT NULL)"
                 )
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_categories_name ON categories(name)")
                 database.execSQL(
                     "CREATE TABLE IF NOT EXISTS online_sources (" +
                         "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
