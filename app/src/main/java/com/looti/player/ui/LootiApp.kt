@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import com.looti.player.data.LootiDatabase
 import com.looti.player.data.VideoEntity
+import com.looti.player.data.CategoryEntity
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -39,7 +41,11 @@ import kotlinx.coroutines.withContext
 @Composable
 fun LootiApp() {
     val context = LocalContext.current
-    val dao = remember(context) { LootiDatabase.getInstance(context).videoDao() }
+    val database = remember(context) { LootiDatabase.getInstance(context) }
+    val dao = remember(database) { database.videoDao() }
+    val categoryDao = remember(database) { database.categoryDao() }
+    val onlineSourceDao = remember(database) { database.onlineSourceDao() }
+    val categories by categoryDao.observeAll().collectAsState(initial = emptyList())
     val videos by dao.observeAll().collectAsState(initial = emptyList())
     val history by dao.observeHistory().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
@@ -50,9 +56,22 @@ fun LootiApp() {
     var sortMode by remember { mutableStateOf("recent") }
     var adminTapCount by remember { mutableStateOf(0) }
     var showAdminPanel by remember { mutableStateOf(false) }
+    var selectedCategory by remember { mutableStateOf("همه") }
+    var showAddCategory by remember { mutableStateOf(false) }
+    var newCategoryName by remember { mutableStateOf("") }
 
-    val visibleVideos = remember(videos, searchQuery, sortMode) {
-        val filtered = videos.filter { it.title.contains(searchQuery.trim(), ignoreCase = true) }
+    LaunchedEffect(categories) {
+        if (categories.isEmpty()) {
+            listOf("فیلم", "سریال", "مستند", "آموزشی", "موسیقی", "آنلاین", "بدون دسته")
+                .forEach { categoryDao.insert(CategoryEntity(name = it, isBuiltIn = true)) }
+        }
+    }
+
+    val visibleVideos = remember(videos, searchQuery, sortMode, selectedCategory) {
+        val filtered = videos.filter {
+            it.title.contains(searchQuery.trim(), ignoreCase = true) &&
+                (selectedCategory == "همه" || it.category == selectedCategory)
+        }
         when (sortMode) {
             "progress" -> filtered.sortedByDescending {
                 if (it.durationMs > 0L) it.lastPositionMs.toFloat() / it.durationMs else 0f
@@ -77,7 +96,8 @@ fun LootiApp() {
             dao.upsertAll(uris.map { uri ->
                 VideoEntity(
                     uri = uri.toString(),
-                    title = queryDisplayName(uri, context) ?: uri.lastPathSegment?.substringAfterLast('/') ?: "ویدئوی جدید"
+                    title = queryDisplayName(uri, context) ?: uri.lastPathSegment?.substringAfterLast('/') ?: "ویدئوی جدید",
+                    category = guessCategory(queryDisplayName(uri, context) ?: uri.lastPathSegment ?: "")
                 )
             })
         }
@@ -121,6 +141,10 @@ fun LootiApp() {
                     selected = tab == 2, onClick = { tab = 2 },
                     icon = { Icon(Icons.Default.History, null) }, label = { Text("تاریخچه") }
                 )
+                NavigationBarItem(
+                    selected = tab == 3, onClick = { tab = 3 },
+                    icon = { Text("↗") }, label = { Text("آنلاین") }
+                )
             }
         }
     ) { padding ->
@@ -135,16 +159,26 @@ fun LootiApp() {
                 }
             })
             Text(
-                when (tab) { 0 -> "کتابخانه ویدئو"; 1 -> "تنظیمات"; else -> "تاریخچه تماشا" },
+                when (tab) { 0 -> "کتابخانه ویدئو"; 1 -> "تنظیمات"; 2 -> "تاریخچه تماشا"; else -> "منابع آنلاین" },
                 color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                when (tab) { 0 -> "ویدئوهای خودت را از حافظه انتخاب کن."; 1 -> "تنظیمات برنامه"; else -> "ویدئوهایی که اخیراً تماشا کرده‌ای." },
+                when (tab) { 0 -> "ویدئوها را خودکار یا دستی دسته‌بندی کن."; 1 -> "تنظیمات برنامه"; 2 -> "ویدئوهایی که اخیراً تماشا کرده‌ای."; else -> "لینک مستقیم، RSS و APIهای مجاز" },
                 color = Color(0xFFB8C5DC)
             )
             Spacer(Modifier.height(20.dp))
             if (tab == 0) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("دسته‌بندی‌ها", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = { showAddCategory = true }) { Text("+ دسته جدید", color = Color(0xFF43E6D0)) }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item { FilterChip(selected = selectedCategory == "همه", onClick = { selectedCategory = "همه" }, label = { Text("همه") }) }
+                    items(categories, key = { it.id }) { category ->
+                        FilterChip(selected = selectedCategory == category.name, onClick = { selectedCategory = category.name }, label = { Text(category.name) })
+                    }
+                }
                 if (videos.isNotEmpty()) {
                     OutlinedTextField(
                         value = searchQuery,
@@ -211,6 +245,8 @@ fun LootiApp() {
                             items(visibleVideos, key = { it.uri }) { video ->
                                 VideoLibraryItem(
                                     video = video,
+                                    categories = categories,
+                                    onCategoryChange = { name -> scope.launch { dao.updateCategory(video.uri, name) } },
                                     onOpen = { selected = video },
                                     onDuration = { duration ->
                                         if (duration > 0L && duration != video.durationMs) {
@@ -251,6 +287,8 @@ fun LootiApp() {
                         items(history, key = { it.uri }) { video ->
                             VideoLibraryItem(
                                 video = video,
+                                categories = categories,
+                                onCategoryChange = { name -> scope.launch { dao.updateCategory(video.uri, name) } },
                                 onOpen = { selected = video },
                                 onDuration = { duration ->
                                     if (duration > 0L && duration != video.durationMs) {
@@ -272,8 +310,50 @@ fun LootiApp() {
                         }
                     }
                 }
+            } else {
+                OnlineSourcesScreen(
+                    dao = onlineSourceDao,
+                    onPlay = { url, title ->
+                        scope.launch {
+                            val online = VideoEntity(uri = url, title = title, category = "آنلاین")
+                            dao.upsert(online)
+                            selected = online
+                        }
+                    }
+                )
             }
         }
+    }
+
+    if (showAddCategory) {
+        AlertDialog(
+            onDismissRequest = { showAddCategory = false },
+            title = { Text("دسته‌بندی جدید") },
+            text = { OutlinedTextField(value = newCategoryName, onValueChange = { newCategoryName = it }, label = { Text("نام دسته") }, singleLine = true) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val name = newCategoryName.trim()
+                    if (name.isNotEmpty()) {
+                        scope.launch { categoryDao.insert(CategoryEntity(name = name)) }
+                        newCategoryName = ""
+                        showAddCategory = false
+                    }
+                }, enabled = newCategoryName.isNotBlank()) { Text("ایجاد") }
+            },
+            dismissButton = { TextButton(onClick = { showAddCategory = false }) { Text("انصراف") } }
+        )
+    }
+}
+
+
+private fun guessCategory(filename: String): String {
+    val value = filename.lowercase()
+    return when {
+        listOf("series", "season", "episode", "سریال", "قسمت").any { value.contains(it) } -> "سریال"
+        listOf("documentary", "nature", "مستند").any { value.contains(it) } -> "مستند"
+        listOf("tutorial", "lesson", "course", "آموزش").any { value.contains(it) } -> "آموزشی"
+        listOf("music", "song", "concert", "موزیک", "آهنگ").any { value.contains(it) } -> "موسیقی"
+        else -> "فیلم"
     }
 }
 
@@ -293,12 +373,15 @@ private data class VideoPreview(val bitmap: Bitmap?, val durationMs: Long)
 @Composable
 private fun VideoLibraryItem(
     video: VideoEntity,
+    categories: List<CategoryEntity>,
+    onCategoryChange: (String) -> Unit,
     onOpen: () -> Unit,
     onDuration: (Long) -> Unit,
     onDelete: () -> Unit
 ) {
     var menuExpanded by remember(video.uri) { mutableStateOf(false) }
     var confirmDelete by remember(video.uri) { mutableStateOf(false) }
+    var categoryMenuExpanded by remember(video.uri) { mutableStateOf(false) }
     val context = LocalContext.current
     val preview by produceState<VideoPreview?>(initialValue = null, key1 = video.uri) {
         value = withContext(Dispatchers.IO) {
@@ -349,6 +432,19 @@ private fun VideoLibraryItem(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(video.title, color = Color.White, maxLines = 2)
+                Box {
+                    TextButton(onClick = { categoryMenuExpanded = true }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
+                        Text("دسته: ${video.category}  ▾", color = Color(0xFF43E6D0), fontSize = 11.sp)
+                    }
+                    DropdownMenu(expanded = categoryMenuExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
+                        categories.forEach { category ->
+                            DropdownMenuItem(text = { Text(category.name) }, onClick = {
+                                onCategoryChange(category.name)
+                                categoryMenuExpanded = false
+                            })
+                        }
+                    }
+                }
                 Text(
                     if (video.durationMs > 0L) formatTime(video.durationMs) else "ویدئوی محلی",
                     color = Color(0xFFB8C5DC),
