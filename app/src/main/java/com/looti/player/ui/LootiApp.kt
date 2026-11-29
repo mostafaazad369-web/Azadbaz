@@ -138,9 +138,7 @@ fun LootiApp() {
                     }
                 }
             } else {
-                Text("Looti Player نسخه 1.0.0", color = Color.White)
-                Spacer(Modifier.height(8.dp))
-                Text("پخش ویدئو با Media3؛ کتابخانه با Room ذخیره می‌شود.", color = Color.LightGray)
+                SettingsScreen()
             }
         }
     }
