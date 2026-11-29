@@ -3,6 +3,7 @@ package com.looti.player.ui
 import android.net.Uri
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -72,7 +73,7 @@ fun LootiApp() {
             dao.upsertAll(uris.map { uri ->
                 VideoEntity(
                     uri = uri.toString(),
-                    title = uri.lastPathSegment?.substringAfterLast('/') ?: "ویدئوی جدید"
+                    title = queryDisplayName(uri, context) ?: uri.lastPathSegment?.substringAfterLast('/') ?: "ویدئوی جدید"
                 )
             })
         }
@@ -354,4 +355,17 @@ private fun VideoLibraryItem(
             }
         )
     }
+}
+
+
+private fun queryDisplayName(uri: Uri, context: android.content.Context): String? {
+    return runCatching {
+        context.contentResolver.query(
+            uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME))
+            } else null
+        }
+    }.getOrNull()
 }
