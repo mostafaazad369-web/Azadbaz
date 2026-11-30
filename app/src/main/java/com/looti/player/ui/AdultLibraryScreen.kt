@@ -46,6 +46,7 @@ import org.json.JSONTokener
 @Composable
 fun AdultLibraryScreen(
     dao: AdultLibraryDao,
+    onImportToMainLibrary: (List<AdultLibraryEntity>) -> Unit,
     onPlay: (String, String) -> Unit,
     isUnlocked: Boolean,
     onUnlockedChanged: (Boolean) -> Unit,
@@ -108,9 +109,9 @@ fun AdultLibraryScreen(
             onMessage = { message = it },
             onExtract = { entries, pageUrl ->
                 scope.launch {
-                    dao.upsertAll(entries)
+                    onImportToMainLibrary(entries)
                     sources.firstOrNull { it.url == site.url }?.let { dao.updateLastSync(it.id, System.currentTimeMillis()) }
-                    message = "${entries.size} لینک رسانه از صفحه اضافه شد."
+                    message = "${entries.size} ویدئو به کتابخانه اصلی اضافه شد."
                 }
             }
         )
