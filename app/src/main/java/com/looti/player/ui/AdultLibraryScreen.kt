@@ -144,7 +144,7 @@ fun AdultLibraryScreen(
             }
             Text("پوسترهای این بخش در صفحه اصلی سیاه و قفل‌شده نمایش داده می‌شوند؛ عنوان و پخش فقط پس از بازکردن قفل در دسترس است.", style = MaterialTheme.typography.bodySmall)
             Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("مرور ویدئوهای سه وب‌سایت", style = MaterialTheme.typography.titleMedium)
+            Text("مرور وب‌سایت‌ها داخل برنامه", style = MaterialTheme.typography.titleMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(modifier = Modifier.weight(1f), onClick = {
                     selectedSite = AdultSite("Taktube", "https://www.taktube.net/")
@@ -156,8 +156,12 @@ fun AdultLibraryScreen(
                     selectedSite = AdultSite("Looti.net", "https://www.looti.net/")
                 }) { Text("Looti.net", maxLines = 1) }
             }
+            OutlinedButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { selectedSite = AdultSite("Luticlip", "https://luticlip.com/") }
+            ) { Text("بازکردن Luticlip داخل Looti Player") }
             Text(
-                "صفحه اصلی و فهرست هر سایت داخل برنامه باز می‌شود؛ پخش به پلیر رسمی همان سایت وابسته است.",
+                "وب‌سایت Luticlip در محیط داخلی و قفل‌شده برنامه باز می‌شود. افزودن فایل یا پخش مستقل در کتابخانه فقط با مجوز صاحب محتوا و لینک رسانه‌ای که بدون محدودیت قابل پخش باشد فعال خواهد شد.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
