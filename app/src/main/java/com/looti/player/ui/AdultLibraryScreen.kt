@@ -5,6 +5,10 @@ import android.net.Uri
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.viewinterop.AndroidView
+import android.os.Build
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -18,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
+import com.looti.player.data.AdultApiRepository
+import com.looti.player.data.AdultApiVideo
 import com.looti.player.data.AdultLibraryDao
 import com.looti.player.data.AdultLibraryEntity
 import com.looti.player.data.OnlineFeedReader
@@ -45,6 +51,18 @@ fun AdultLibraryScreen(dao: AdultLibraryDao, onPlay: (String, String) -> Unit) {
     var showPinDialog by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("فقط منابعی را اضافه کن که دسترسی قانونی و مجاز به آن‌ها داری.") }
+    var apiVideos by remember { mutableStateOf<List<AdultApiVideo>>(emptyList()) }
+    var apiLoading by remember { mutableStateOf(false) }
+    var selectedApiVideo by remember { mutableStateOf<AdultApiVideo?>(null) }
+    LaunchedEffect(unlocked) {
+        if (unlocked && apiVideos.isEmpty() && !apiLoading) {
+            apiLoading = true
+            runCatching { AdultApiRepository.fetchLatest() }
+                .onSuccess { apiVideos = it; message = "${it.size} ویدئوی تازه از API دریافت شد." }
+                .onFailure { message = "دریافت خودکار ناموفق بود: ${it.message ?: "خطای شبکه"}" }
+            apiLoading = false
+        }
+    }
 
     if (!unlocked) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -76,6 +94,28 @@ fun AdultLibraryScreen(dao: AdultLibraryDao, onPlay: (String, String) -> Unit) {
             }
             Text(message, style = MaterialTheme.typography.bodySmall)
         }
+    } else if (selectedApiVideo != null) {
+        val video = selectedApiVideo!!
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { selectedApiVideo = null }) { Text("بازگشت به فهرست") }
+            Text(video.title, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+            AndroidView(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.mediaPlaybackRequiresUserGesture = true
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) settings.safeBrowsingEnabled = true
+                        webViewClient = WebViewClient()
+                        loadUrl(video.playerUrl)
+                    }
+                },
+                update = { webView -> if (webView.url != video.playerUrl) webView.loadUrl(video.playerUrl) }
+            )
+        }
     } else {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -87,6 +127,18 @@ fun AdultLibraryScreen(dao: AdultLibraryDao, onPlay: (String, String) -> Unit) {
             }
             Text("این فهرست در کتابخانه اصلی و تاریخچه معمولی نمایش داده نمی‌شود.", style = MaterialTheme.typography.bodySmall)
             Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("ویدئوهای تازه از کاتالوگ آنلاین", style = MaterialTheme.typography.titleMedium)
+                TextButton(enabled = !apiLoading, onClick = {
+                    scope.launch {
+                        apiLoading = true
+                        runCatching { AdultApiRepository.fetchLatest() }
+                            .onSuccess { apiVideos = it; message = "${it.size} ویدئو دریافت شد." }
+                            .onFailure { message = "خطای API: ${it.message ?: "نامشخص"}" }
+                        apiLoading = false
+                    }
+                }) { Text(if (apiLoading) "در حال دریافت…" else "تازه‌سازی") }
+            }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (sources.isEmpty()) item { Text("هنوز منبعی اضافه نشده است.") }
                 items(sources, key = { it.id }) { source ->
@@ -148,6 +200,21 @@ fun AdultLibraryScreen(dao: AdultLibraryDao, onPlay: (String, String) -> Unit) {
                                 }
                                 IconButton(onClick = { onPlay(video.url, video.name) }) { Icon(Icons.Default.PlayArrow, contentDescription = "پخش") }
                                 TextButton(onClick = { scope.launch { dao.delete(video.id) } }) { Text("حذف") }
+                            }
+                        }
+                    }
+                }
+                if (apiVideos.isNotEmpty()) item { Text("فهرست خودکار API", style = MaterialTheme.typography.titleMedium) }
+                items(apiVideos, key = { "api-${it.id}" }) { item ->
+                    Card {
+                        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f)) {
+                                Text(item.title, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
+                                if (item.duration.isNotBlank()) Text(item.duration, style = MaterialTheme.typography.labelSmall)
+                            }
+                            TextButton(onClick = { selectedApiVideo = item }) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                Text("پخش داخل برنامه")
                             }
                         }
                     }
