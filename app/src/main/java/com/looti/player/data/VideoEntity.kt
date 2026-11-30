@@ -1,5 +1,6 @@
 package com.looti.player.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -14,5 +15,5 @@ data class VideoEntity(
     val category: String = "بدون دسته",
     val posterUrl: String? = null,
     val mimeType: String? = null,
-    val isPrivate: Boolean = false
+    @ColumnInfo(defaultValue = "0") val isPrivate: Boolean = false
 )
