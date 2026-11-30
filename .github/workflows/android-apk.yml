@@ -23,6 +23,16 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Smoke-test AdultEmbed API and player
+        run: |
+          curl --fail --silent --show-error --max-time 30 \
+            'https://adultembed.com/api/database/browse/?page=1&page_size=2&sort=newest' \
+            -o /tmp/adultembed.json
+          VIDEO_ID="$(python3 -c 'import json; d=json.load(open("/tmp/adultembed.json")); r=d.get("results", []); assert r and r[0].get("id"); print(r[0]["id"])')"
+          echo "API returned video ID: $VIDEO_ID"
+          PLAYER_STATUS="$(curl --location --silent --output /dev/null --write-out '%{http_code}' --max-time 30 "https://adultembed.com/player/embed/$VIDEO_ID/")"
+          echo "Player HTTP status: $PLAYER_STATUS"
+          test "$PLAYER_STATUS" -ge 200 -a "$PLAYER_STATUS" -lt 400
       - name: Build debug APK
         run: |
           gradle --no-daemon assembleDebug
