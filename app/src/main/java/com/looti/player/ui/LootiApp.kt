@@ -97,10 +97,6 @@ fun LootiApp() {
                 it.title.contains(searchQuery.trim(), ignoreCase = true) &&
                 (selectedCategory == "همه" || it.category == selectedCategory)
         }
-    }
-    val visibleHistory = remember(history, adultUnlocked) {
-        history.filter { !it.isPrivate || adultUnlocked }
-    }
         when (sortMode) {
             "progress" -> filtered.sortedByDescending {
                 if (it.durationMs > 0L) it.lastPositionMs.toFloat() / it.durationMs else 0f
@@ -109,6 +105,9 @@ fun LootiApp() {
             "oldest" -> filtered.sortedBy { it.addedAt }
             else -> filtered.sortedByDescending { it.addedAt }
         }
+    }
+    val visibleHistory = remember(history, adultUnlocked) {
+        history.filter { !it.isPrivate || adultUnlocked }
     }
 
     val picker = rememberLauncherForActivityResult(
