@@ -131,7 +131,7 @@ fun AdultLibraryScreen(
                     IconButton(onClick = { showAddDialog = true }) { Icon(Icons.Default.Add, contentDescription = "افزودن منبع") }
                 }
             }
-            Text("این فهرست در کتابخانه اصلی و تاریخچه معمولی نمایش داده نمی‌شود.", style = MaterialTheme.typography.bodySmall)
+            Text("پوسترهای این بخش در صفحه اصلی سیاه و قفل‌شده نمایش داده می‌شوند؛ عنوان و پخش فقط پس از بازکردن قفل در دسترس است.", style = MaterialTheme.typography.bodySmall)
             Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("ویدئوهای تازه از کاتالوگ آنلاین", style = MaterialTheme.typography.titleMedium)
