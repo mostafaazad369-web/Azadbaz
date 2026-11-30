@@ -65,7 +65,10 @@ fun AdultLibraryScreen(
     var selectedApiVideo by remember { mutableStateOf<AdultApiVideo?>(null) }
     var selectedSite by remember { mutableStateOf<AdultSite?>(null) }
     LaunchedEffect(isUnlocked) {
-        if (!isUnlocked) selectedApiVideo = null
+        if (!isUnlocked) {
+            selectedApiVideo = null
+            selectedSite = null
+        }
         if (isUnlocked && apiVideos.isEmpty() && !apiLoading) {
             apiLoading = true
             runCatching { AdultApiRepository.fetchLatest() }
