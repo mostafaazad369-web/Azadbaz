@@ -537,7 +537,7 @@ private fun scanTaktubePage(
             }
             if (entries.isEmpty()) {
                 val pageUri = runCatching { Uri.parse(pageUrl) }.getOrNull()
-                if (pageUri?.scheme.equals("https", true) && pageUri.host?.lowercase() in setOf("www.taktube.net", "taktube.net")) {
+                if (pageUri != null && pageUri.scheme.equals("https", true) && pageUri.host?.lowercase() in setOf("www.taktube.net", "taktube.net")) {
                     val onlinePage = AdultLibraryEntity(
                         name = pageTitle,
                         url = pageUrl,
