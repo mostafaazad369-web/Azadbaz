@@ -149,12 +149,22 @@ fun TaktubePagePlayerScreen(
                 factory = { webView },
                 modifier = Modifier.fillMaxWidth().weight(1f)
             )
-            pageError?.let {
-                Text(
-                    it,
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    color = MaterialTheme.colorScheme.error
-                )
+            pageError?.let { message ->
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        message,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    TextButton(onClick = {
+                        pageError = null
+                        webView?.reload()
+                    }) {
+                        Text("تلاش مجدد")
+                    }
+                }
             }
         }
     }
