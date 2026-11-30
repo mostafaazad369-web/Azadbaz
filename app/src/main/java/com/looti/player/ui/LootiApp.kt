@@ -36,6 +36,7 @@ import com.looti.player.data.LootiDatabase
 import com.looti.player.data.VideoEntity
 import com.looti.player.data.CategoryEntity
 import com.looti.player.data.ProfileEntity
+import com.looti.player.data.AdultApiVideo
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -73,6 +74,7 @@ fun LootiApp() {
     var showAdminPanel by remember { mutableStateOf(false) }
     var adminUnlocked by remember { mutableStateOf(false) }
     var adultUnlocked by remember { mutableStateOf(false) }
+    var adultApiVideos by remember { mutableStateOf<List<AdultApiVideo>>(emptyList()) }
     val canManageSources = adminUnlocked && activeProfile?.role == ProfileEntity.ROLE_ADMIN
     LaunchedEffect(activeProfileId) {
         if (activeProfile?.role != ProfileEntity.ROLE_ADMIN) adminUnlocked = false
@@ -225,7 +227,7 @@ fun LootiApp() {
                         FilterChip(selected = selectedCategory == category.name, onClick = { selectedCategory = category.name }, label = { Text(category.name) })
                     }
                 }
-                if (adultVideos.isNotEmpty()) {
+                if (adultVideos.isNotEmpty() || adultApiVideos.isNotEmpty()) {
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -259,6 +261,24 @@ fun LootiApp() {
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 Text(if (adultUnlocked) adultVideo.name else "محتوای قفل‌شده", color = Color.White, fontSize = 12.sp, maxLines = 2)
+                            }
+                        }
+                        items(adultApiVideos, key = { "adult-api-${it.id}" }) { apiVideo ->
+                            Column(
+                                Modifier.width(116.dp)
+                                    .clickable { tab = 4 }
+                                    .background(Color.Black, RoundedCornerShape(12.dp))
+                                    .padding(8.dp)
+                            ) {
+                                Box(
+                                    Modifier.fillMaxWidth().height(104.dp)
+                                        .background(Color.Black, RoundedCornerShape(8.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Lock, contentDescription = "پوستر خصوصی", tint = Color(0xFF43E6D0), modifier = Modifier.size(28.dp))
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(if (adultUnlocked) apiVideo.title else "محتوای قفل‌شده", color = Color.White, fontSize = 12.sp, maxLines = 2)
                             }
                         }
                     }
@@ -409,6 +429,8 @@ fun LootiApp() {
                     dao = adultLibraryDao,
                     isUnlocked = adultUnlocked,
                     onUnlockedChanged = { adultUnlocked = it },
+                    apiVideos = adultApiVideos,
+                    onApiVideosChanged = { adultApiVideos = it },
                     onPlay = { url, title ->
                         selected = VideoEntity(uri = url, title = title, category = "خصوصی")
                     }
