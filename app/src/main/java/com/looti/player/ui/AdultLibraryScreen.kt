@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.*
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.viewinterop.AndroidView
 import android.webkit.CookieManager
@@ -37,6 +39,9 @@ import java.security.SecureRandom
 import java.text.DateFormat
 import java.util.Date
 import java.util.concurrent.Executor
+import org.json.JSONObject
+import org.json.JSONArray
+import org.json.JSONTokener
 
 @Composable
 fun AdultLibraryScreen(
@@ -136,12 +141,7 @@ fun AdultLibraryScreen(
                             Text("آخرین همگام‌سازی: " + syncText, style = MaterialTheme.typography.labelSmall)
                             Row {
                                 if (source.entryType == "SOURCE_WEBSITE") {
-                                    TextButton(onClick = {
-                                        runCatching {
-                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(source.url))
-                                            context.startActivity(Intent.createChooser(intent, "بازکردن وب‌سایت"))
-                                        }.onFailure { message = "مرورگر مناسبی برای بازکردن سایت پیدا نشد." }
-                                    }) { Text("بازکردن سایت") }
+                                    TextButton(onClick = { selectedSite = AdultSite(source.name, source.url) }) { Text("بازکردن داخل برنامه") }
                                 } else if (source.entryType == "SOURCE_DIRECT") {
                                     TextButton(onClick = { onPlay(source.url, source.name) }) { Icon(Icons.Default.PlayArrow, null); Text("پخش") }
                                 } else {
@@ -170,7 +170,12 @@ fun AdultLibraryScreen(
                 items(videos, key = { it.id }) { video ->
                     Card {
                         Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                            Text(video.name, style = MaterialTheme.typography.bodyMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                if (!video.posterUrl.isNullOrBlank()) {
+                                    AsyncImage(model = video.posterUrl, contentDescription = "پوستر ویدئو", modifier = Modifier.width(104.dp).height(66.dp), contentScale = ContentScale.Crop)
+                                }
+                                Text(video.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 var expanded by remember(video.id) { mutableStateOf(false) }
                                 Box {
@@ -338,6 +343,38 @@ private fun AdultSiteBrowser(site: AdultSite, onBack: () -> Unit) {
                 if (webView.canGoBack()) webView.goBack() else onBack()
             }) { Text("بازگشت") }
             Text(site.name, style = MaterialTheme.typography.titleMedium)
+            if (site.name.equals("Taktube", ignoreCase = true)) {
+                TextButton(onClick = {
+                    val script = """
+                        (function() {
+                          const title = document.querySelector('meta[property="og:title"]')?.content || document.title || 'Taktube video';
+                          const poster = document.querySelector('meta[property="og:image"]')?.content || document.querySelector('video[poster]')?.poster || '';
+                          const found = [];
+                          document.querySelectorAll('video').forEach(v => {
+                            [v.currentSrc, v.src, ...Array.from(v.querySelectorAll('source')).map(s => s.src)].forEach(u => {
+                              if (u && /^https?:/i.test(u) && /\.(mp4|m4v|webm|mov|m3u8)(?:$|[?#])/i.test(u)) found.push({url:u,title:title,poster:poster});
+                            });
+                          });
+                          return JSON.stringify({items:Array.from(new Map(found.map(x => [x.url,x])).values())});
+                        })();
+                    """.trimIndent()
+                    webView.evaluateJavascript(script) { raw ->
+                        runCatching {
+                            val decoded = JSONTokener(raw ?: "\"{}\"").nextValue() as String
+                            val items = JSONObject(decoded).optJSONArray("items") ?: JSONArray()
+                            val pageUrl = webView.url ?: source.url
+                            val entries = (0 until items.length()).mapNotNull { index ->
+                                val item = items.optJSONObject(index) ?: return@mapNotNull null
+                                val mediaUrl = item.optString("url")
+                                if (!mediaUrl.startsWith("https://") && !mediaUrl.startsWith("http://")) return@mapNotNull null
+                                AdultLibraryEntity(name = item.optString("title").ifBlank { source.name }, url = mediaUrl, entryType = "VIDEO", category = adultCategory(item.optString("title")), sourceUrl = pageUrl, posterUrl = item.optString("poster").takeIf { it.startsWith("https://") || it.startsWith("http://") })
+                            }
+                            if (entries.isEmpty()) message = "در این صفحه لینک مستقیم عمومی ویدئو پیدا نشد؛ ممکن است ویدئو در iframe یا پخش‌کننده محافظت‌شده باشد."
+                            else scope.launch { dao.upsertAll(entries); sources.firstOrNull { it.url == source.url }?.let { dao.updateLastSync(it.id, System.currentTimeMillis()) }; message = "${entries.size} لینک رسانه اضافه شد." }
+                        }.onFailure { message = "استخراج ناموفق بود: ${it.message ?: "خطای نامشخص"}" }
+                    }
+                }) { Text("استخراج ویدئوهای صفحه") }
+            }
             TextButton(onClick = { webView.reload() }) { Text("تازه‌سازی") }
         }
         AndroidView(
