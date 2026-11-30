@@ -245,7 +245,7 @@ fun LootiApp() {
                                 Modifier.width(116.dp)
                                     .clickable {
                                         if (adultUnlocked) {
-                                            selected = VideoEntity(uri = adultVideo.url, title = adultVideo.name, category = "خصوصی")
+                                            selected = VideoEntity(uri = adultVideo.url, title = adultVideo.name, category = "خصوصی", mimeType = adultVideo.mimeType)
                                         } else {
                                             tab = 4
                                         }
