@@ -368,6 +368,7 @@ private fun AdultSiteBrowser(
                           const found = [];
                           const seen = new Set();
                           const isHttp = value => /^https?:/i.test(value || '');
+                          const resolveHttp = (value, base) => { try { const url = new URL(value, base); return isHttp(url.href) ? url.href : ''; } catch (_) { return ''; } };
                           function add(raw, title, poster, mime) {
                             if (!raw) return;
                             try {
@@ -384,7 +385,7 @@ private fun AdultSiteBrowser(
                           function scan(doc, depth) {
                             if (!doc || depth > 2) return;
                             const title = doc.querySelector('meta[property="og:title"]')?.content || doc.title || 'Taktube video';
-                            const pagePoster = doc.querySelector('meta[property="og:image"]')?.content || '';
+                            const pagePoster = resolveHttp(doc.querySelector('meta[property="og:image"]')?.content || '', doc.baseURI);
                             doc.querySelectorAll('video').forEach(video => {
                               const poster = video.poster || pagePoster;
                               add(video.currentSrc, title, poster, video.getAttribute('type'));
@@ -399,7 +400,7 @@ private fun AdultSiteBrowser(
                                 const visit = value => {
                                   if (!value || typeof value !== 'object') return;
                                   if (Array.isArray(value)) return value.forEach(visit);
-                                  if (typeof value.contentUrl === 'string') add(value.contentUrl, value.name || title, value.thumbnailUrl || pagePoster, value.encodingFormat || '');
+                                  if (typeof value.contentUrl === 'string') add(value.contentUrl, value.name || title, resolveHttp(value.thumbnailUrl || '', doc.baseURI) || pagePoster, value.encodingFormat || '');
                                   Object.values(value).forEach(visit);
                                 };
                                 visit(data);
