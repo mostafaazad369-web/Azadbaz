@@ -64,6 +64,7 @@ fun LootiApp() {
     val categories by categoryDao.observeAll().collectAsState(initial = emptyList())
     val videos by dao.observeAll().collectAsState(initial = emptyList())
     val history by dao.observeHistory().collectAsState(initial = emptyList())
+    val favorites by dao.observeFavorites().collectAsState(initial = emptyList())
     val adultVideos by adultLibraryDao.observeVideos().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf<VideoEntity?>(null) }
@@ -200,6 +201,10 @@ fun LootiApp() {
                     selected = tab == 5, onClick = { tab = 5 },
                     icon = { Icon(Icons.Default.Folder, null) }, label = { Text("شخصی") }
                 )
+                NavigationBarItem(
+                    selected = tab == 6, onClick = { tab = 6 },
+                    icon = { Text("★") }, label = { Text("علاقه‌مندی") }
+                )
             }
         }
     ) { padding ->
@@ -214,12 +219,12 @@ fun LootiApp() {
                 }
             })
             Text(
-                when (tab) { 0 -> "کتابخانه ویدئو"; 1 -> "تنظیمات"; 2 -> "تاریخچه تماشا"; 3 -> "منابع آنلاین"; 4 -> "کتابخانه بزرگسالان"; else -> "رسانه‌های شخصی" },
+                when (tab) { 0 -> "کتابخانه ویدئو"; 1 -> "تنظیمات"; 2 -> "تاریخچه تماشا"; 3 -> "منابع آنلاین"; 4 -> "کتابخانه بزرگسالان"; 5 -> "رسانه‌های شخصی"; else -> "علاقه‌مندی‌ها" },
                 color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                when (tab) { 0 -> "ویدئوها را خودکار یا دستی دسته‌بندی کن."; 1 -> "تنظیمات برنامه"; 2 -> "ویدئوهایی که اخیراً تماشا کرده‌ای."; 3 -> "لینک مستقیم، RSS و APIهای مجاز"; 4 -> "بخش مستقل و قفل‌شده"; else -> "فهرست رسانه‌های متعلق به پروفایل فعال" },
+                when (tab) { 0 -> "ویدئوها را خودکار یا دستی دسته‌بندی کن."; 1 -> "تنظیمات برنامه"; 2 -> "ویدئوهایی که اخیراً تماشا کرده‌ای."; 3 -> "لینک مستقیم، RSS و APIهای مجاز"; 4 -> "بخش مستقل و قفل‌شده"; 5 -> "فهرست رسانه‌های متعلق به پروفایل فعال"; else -> "ویدئوهای ذخیره‌شده شما" },
                 color = Color(0xFFC8BDD8)
             )
             Spacer(Modifier.height(20.dp))
@@ -367,6 +372,7 @@ fun LootiApp() {
                                     categories = categories,
                                     onCategoryChange = { name -> scope.launch { dao.updateCategory(video.uri, name) } },
                                     onOpen = { selected = video },
+                                    onFavoriteToggle = { favorite -> scope.launch { dao.setFavorite(video.uri, favorite) } },
                                     onDuration = { duration ->
                                         if (duration > 0L && duration != video.durationMs) {
                                             scope.launch { dao.updateDuration(video.uri, duration) }
@@ -411,6 +417,7 @@ fun LootiApp() {
                                 categories = categories,
                                 onCategoryChange = { name -> scope.launch { dao.updateCategory(video.uri, name) } },
                                 onOpen = { selected = video },
+                                onFavoriteToggle = { favorite -> scope.launch { dao.setFavorite(video.uri, favorite) } },
                                 onDuration = { duration ->
                                     if (duration > 0L && duration != video.durationMs) {
                                         scope.launch { dao.updateDuration(video.uri, duration) }
@@ -461,7 +468,7 @@ fun LootiApp() {
                         selected = VideoEntity(uri = url, title = title, category = "خصوصی", mimeType = mimeType)
                     }
                 )
-            } else {
+            } else if (tab == 5) {
                 activeProfile?.let { profile ->
                     PersonalLibraryScreen(
                         profileId = profile.id,
@@ -472,6 +479,26 @@ fun LootiApp() {
                             selected = VideoEntity(uri = uri, title = title, category = "شخصی")
                         }
                     )
+                }
+            } else {
+                if (favorites.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                        Text("هنوز محتوایی به علاقه‌مندی‌ها اضافه نکرده‌ای.", color = Color(0xFFC8BDD8))
+                    }
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(favorites, key = { it.uri }) { video ->
+                            VideoLibraryItem(
+                                video = video,
+                                categories = categories,
+                                onCategoryChange = { name -> scope.launch { dao.updateCategory(video.uri, name) } },
+                                onOpen = { selected = video },
+                                onFavoriteToggle = { favorite -> scope.launch { dao.setFavorite(video.uri, favorite) } },
+                                onDuration = { duration -> if (duration > 0L && duration != video.durationMs) scope.launch { dao.updateDuration(video.uri, duration) } },
+                                onDelete = { scope.launch { dao.delete(video.uri) } }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -528,6 +555,7 @@ private fun VideoLibraryItem(
     categories: List<CategoryEntity>,
     onCategoryChange: (String) -> Unit,
     onOpen: () -> Unit,
+    onFavoriteToggle: (Boolean) -> Unit,
     onDuration: (Long) -> Unit,
     onDelete: () -> Unit
 ) {
@@ -621,6 +649,13 @@ private fun VideoLibraryItem(
                     Icon(Icons.Default.MoreVert, contentDescription = "گزینه‌های ویدئو", tint = Color.White)
                 }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text(if (video.isFavorite) "حذف از علاقه‌مندی‌ها" else "افزودن به علاقه‌مندی‌ها") },
+                        onClick = {
+                            menuExpanded = false
+                            onFavoriteToggle(!video.isFavorite)
+                        }
+                    )
                     DropdownMenuItem(
                         text = { Text("حذف از کتابخانه") },
                         onClick = {
