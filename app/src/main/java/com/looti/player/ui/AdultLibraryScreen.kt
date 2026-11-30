@@ -50,6 +50,7 @@ fun AdultLibraryScreen(
     onPlay: (String, String) -> Unit,
     isUnlocked: Boolean,
     onUnlockedChanged: (Boolean) -> Unit,
+    canAdminImport: Boolean,
 ) {
     val context = LocalContext.current
     val activity = context as? FragmentActivity
@@ -105,13 +106,26 @@ fun AdultLibraryScreen(
         val site = selectedSite!!
         AdultSiteBrowser(
             site = site,
+            canAdminExtract = canAdminImport,
             onBack = { selectedSite = null },
             onMessage = { message = it },
             onExtract = { entries, pageUrl ->
-                scope.launch {
-                    onImportToMainLibrary(entries)
-                    sources.firstOrNull { it.url == site.url }?.let { dao.updateLastSync(it.id, System.currentTimeMillis()) }
-                    message = "${entries.size} ویدئو به کتابخانه اصلی اضافه شد."
+                if (!canAdminImport) {
+                    message = "فقط مدیر تأییدشده می‌تواند ویدئوها را به کتابخانه اصلی منتقل کند."
+                } else {
+                    scope.launch {
+                        val publicEntries = entries.filter {
+                            (it.url.startsWith("https://", true) || it.url.startsWith("http://", true)) &&
+                                (it.sourceUrl?.startsWith("https://www.taktube.net", true) == true)
+                        }
+                        if (publicEntries.isEmpty()) {
+                            message = "هیچ لینک رسانه عمومی و مجازی برای انتقال تأیید نشد."
+                        } else {
+                            onImportToMainLibrary(publicEntries)
+                            sources.firstOrNull { it.url == site.url }?.let { dao.updateLastSync(it.id, System.currentTimeMillis()) }
+                            message = "${publicEntries.size} ویدئوی عمومی به کتابخانه اصلی منتقل شد."
+                        }
+                    }
                 }
             }
         )
@@ -301,6 +315,7 @@ private data class AdultSite(val name: String, val url: String)
 @Composable
 private fun AdultSiteBrowser(
     site: AdultSite,
+    canAdminExtract: Boolean,
     onBack: () -> Unit,
     onMessage: (String) -> Unit,
     onExtract: (List<AdultLibraryEntity>, String) -> Unit
@@ -361,7 +376,7 @@ private fun AdultSiteBrowser(
                 if (webView.canGoBack()) webView.goBack() else onBack()
             }) { Text("بازگشت") }
             Text(site.name, style = MaterialTheme.typography.titleMedium)
-            if (site.name.equals("Taktube", ignoreCase = true)) {
+            if (site.name.equals("Taktube", ignoreCase = true) && canAdminExtract) {
                 TextButton(onClick = {
                     val script = """
                         (function() {
@@ -430,6 +445,9 @@ private fun AdultSiteBrowser(
                         }.onFailure { onMessage("استخراج ناموفق بود: ${it.message ?: "خطای نامشخص"}") }
                     }
                 }) { Text("استخراج ویدئوهای صفحه") }
+            }
+            if (site.name.equals("Taktube", ignoreCase = true) && !canAdminExtract) {
+                Text("استخراج و انتقال فقط برای مدیر تأییدشده فعال است.", style = MaterialTheme.typography.labelSmall)
             }
             TextButton(onClick = { webView.reload() }) { Text("تازه‌سازی") }
         }
