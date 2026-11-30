@@ -136,7 +136,7 @@ fun TaktubePagePlayerScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             TextButton(onClick = onBack) { Text("بازگشت") }
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, modifier = Modifier.weight(1f))
             Text("پخش آنلاین", style = MaterialTheme.typography.labelSmall)
         }
         if (!allowedPage) {
@@ -148,7 +148,7 @@ fun TaktubePagePlayerScreen(
         } else if (webView != null) {
             AndroidView(
                 factory = { webView },
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxWidth().weight(1f)
             )
             pageError?.let {
                 Text(
