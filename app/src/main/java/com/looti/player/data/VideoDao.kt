@@ -15,6 +15,12 @@ interface VideoDao {
     @Query("SELECT * FROM videos WHERE lastWatchedAt > 0 ORDER BY lastWatchedAt DESC")
     fun observeHistory(): Flow<List<VideoEntity>>
 
+    @Query("SELECT * FROM videos WHERE isFavorite = 1 AND isPrivate = 0 ORDER BY addedAt DESC")
+    fun observeFavorites(): Flow<List<VideoEntity>>
+
+    @Query("UPDATE videos SET isFavorite = :favorite WHERE uri = :uri AND isPrivate = 0")
+    suspend fun setFavorite(uri: String, favorite: Boolean)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(video: VideoEntity)
 
