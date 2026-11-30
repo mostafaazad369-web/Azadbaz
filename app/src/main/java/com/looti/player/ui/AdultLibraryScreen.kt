@@ -397,7 +397,7 @@ private fun AdultSiteBrowser(
                               const extensionMatch = /\.(mp4|m4v|webm|mov|m3u8|mpd)$/.test(path);
                               const mimeMatch = /^(video\/|application\/(vnd\.apple\.mpegurl|x-mpegurl|dash\+xml))/i.test(mime || '');
                               if (!extensionMatch && !mimeMatch) return;
-                              const inferredMime = mime || (/\\.m3u8$/.test(path) ? 'application/vnd.apple.mpegurl' : /\\.mpd$/.test(path) ? 'application/dash+xml' : /\\.webm$/.test(path) ? 'video/webm' : /\\.(mp4|m4v|mov)$/.test(path) ? 'video/mp4' : '');
+                              const inferredMime = mime || (path.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : path.endsWith('.mpd') ? 'application/dash+xml' : path.endsWith('.webm') ? 'video/webm' : /\.(mp4|m4v|mov)$/.test(path) ? 'video/mp4' : '');
                               if (seen.has(url.href)) {
                                 const existing = found.find(item => item.url === url.href);
                                 if (existing && !existing.mime && inferredMime) existing.mime = inferredMime;
