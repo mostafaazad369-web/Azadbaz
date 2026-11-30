@@ -31,7 +31,7 @@ object TaktubeRepository {
             document.select("a[href]").forEach { anchor ->
                 val absoluteUrl = anchor.absUrl("href").substringBefore('#')
                 val uri = runCatching { URL(absoluteUrl) }.getOrNull() ?: return@forEach
-                if (uri.host.lowercase() != HOST || !uri.path.matches(Regex("/\\d{4}/\\d{2}/[^/]+/?"))) return@forEach
+                if (uri.host.lowercase() !in setOf(HOST, "taktube.net") || !uri.path.matches(Regex("/\\d{4}/\\d{2}/[^/]+/?"))) return@forEach
                 val title = anchor.text().trim().ifBlank {
                     anchor.selectFirst("img[alt]")?.attr("alt")?.trim().orEmpty()
                 }
@@ -47,9 +47,8 @@ object TaktubeRepository {
                 }
                 videos.putIfAbsent(absoluteUrl, TaktubeVideo(title, absoluteUrl, thumbnail))
             }
-            val nextLink = document.select("a[rel=next], a.next, a").firstOrNull {
-                it.text().trim().equals("Next", ignoreCase = true)
-            }
+            val nextLink = document.select("a[rel=next], a.next").firstOrNull()
+                ?: document.select("a").firstOrNull { it.text().trim().equals("Next", ignoreCase = true) }
             val hasNext = nextLink?.absUrl("href")?.startsWith(BASE) == true
             return TaktubePage(safePage, videos.values.toList(), hasNext)
         } finally {
