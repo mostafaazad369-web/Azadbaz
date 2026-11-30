@@ -431,6 +431,7 @@ fun LootiApp() {
                     },
                     isUnlocked = adultUnlocked,
                     onUnlockedChanged = { adultUnlocked = it },
+                    canAdminImport = canManageSources,
                     onPlay = { url, title ->
                         selected = VideoEntity(uri = url, title = title, category = "خصوصی")
                     }
