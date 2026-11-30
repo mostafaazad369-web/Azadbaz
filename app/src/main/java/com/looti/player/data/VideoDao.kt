@@ -29,7 +29,8 @@ interface VideoDao {
         UPDATE videos
         SET title = :title,
             posterUrl = COALESCE(:posterUrl, posterUrl),
-            mimeType = COALESCE(:mimeType, mimeType)
+            mimeType = COALESCE(:mimeType, mimeType),
+            isPrivate = 1
         WHERE uri = :uri
     """)
     suspend fun updateImportedMetadata(
