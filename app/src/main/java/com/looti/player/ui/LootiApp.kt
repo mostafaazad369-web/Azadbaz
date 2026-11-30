@@ -64,6 +64,7 @@ fun LootiApp() {
     val categories by categoryDao.observeAll().collectAsState(initial = emptyList())
     val videos by dao.observeAll().collectAsState(initial = emptyList())
     val history by dao.observeHistory().collectAsState(initial = emptyList())
+    val favorites by dao.observeFavorites().collectAsState(initial = emptyList())
     val adultVideos by adultLibraryDao.observeVideos().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf<VideoEntity?>(null) }
@@ -91,9 +92,10 @@ fun LootiApp() {
         }
     }
 
-    val visibleVideos = remember(videos, searchQuery, sortMode, selectedCategory) {
+    val visibleVideos = remember(videos, searchQuery, sortMode, selectedCategory, adultUnlocked) {
         val filtered = videos.filter {
-            it.title.contains(searchQuery.trim(), ignoreCase = true) &&
+            (!it.isPrivate || adultUnlocked) &&
+                it.title.contains(searchQuery.trim(), ignoreCase = true) &&
                 (selectedCategory == "همه" || it.category == selectedCategory)
         }
         when (sortMode) {
@@ -104,6 +106,16 @@ fun LootiApp() {
             "oldest" -> filtered.sortedBy { it.addedAt }
             else -> filtered.sortedByDescending { it.addedAt }
         }
+    }
+    val visibleHistory = remember(history, adultUnlocked) {
+        history.filter { !it.isPrivate || adultUnlocked }
+    }
+
+    val continueWatching = remember(videos) {
+        videos.filter {
+            !it.isPrivate && it.lastPositionMs > 0L &&
+                (it.durationMs <= 0L || it.lastPositionMs < it.durationMs)
+        }.sortedByDescending { it.lastWatchedAt }.take(12)
     }
 
     val picker = rememberLauncherForActivityResult(
@@ -128,32 +140,50 @@ fun LootiApp() {
     }
 
     selected?.let { video ->
-        PlayerScreen(
-            uri = Uri.parse(video.uri),
-            title = video.title,
-            mimeType = video.mimeType,
-            startPositionMs = video.lastPositionMs,
-            onProgress = { position, duration ->
-                scope.launch { dao.updateProgress(video.uri, position, duration, System.currentTimeMillis()) }
-            },
-            onBack = { selected = null }
-        )
+        if (video.mimeType.equals("text/html", ignoreCase = true)) {
+            TaktubePagePlayerScreen(
+                url = video.uri,
+                title = video.title,
+                onOpened = {
+                    scope.launch {
+                        dao.updateProgress(
+                            video.uri,
+                            video.lastPositionMs,
+                            video.durationMs,
+                            System.currentTimeMillis()
+                        )
+                    }
+                },
+                onBack = { selected = null }
+            )
+        } else {
+            PlayerScreen(
+                uri = Uri.parse(video.uri),
+                title = video.title,
+                mimeType = video.mimeType,
+                startPositionMs = video.lastPositionMs,
+                onProgress = { position, duration ->
+                    scope.launch { dao.updateProgress(video.uri, position, duration, System.currentTimeMillis()) }
+                },
+                onBack = { selected = null }
+            )
+        }
         return
     }
 
     Scaffold(
-        containerColor = Color(0xFF0B1020),
+        containerColor = Color(0xFF09060F),
         floatingActionButton = {
             if (tab == 0) {
                 FloatingActionButton(
                     onClick = { picker.launch(arrayOf("video/*")) },
-                    containerColor = Color(0xFF43E6D0),
+                    containerColor = Color(0xFFB56CFF),
                     contentColor = Color.White
                 ) { Icon(Icons.Default.Add, contentDescription = "افزودن ویدئو") }
             }
         },
         bottomBar = {
-            NavigationBar(containerColor = Color(0xFF151F33)) {
+            NavigationBar(containerColor = Color(0xFF171020)) {
                 NavigationBarItem(
                     selected = tab == 0, onClick = { tab = 0 },
                     icon = { Icon(Icons.Default.Folder, null) }, label = { Text("کتابخانه") }
@@ -178,12 +208,16 @@ fun LootiApp() {
                     selected = tab == 5, onClick = { tab = 5 },
                     icon = { Icon(Icons.Default.Folder, null) }, label = { Text("شخصی") }
                 )
+                NavigationBarItem(
+                    selected = tab == 6, onClick = { tab = 6 },
+                    icon = { Text("★") }, label = { Text("علاقه‌مندی") }
+                )
             }
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(24.dp))
-            Text("LOOTI", color = Color(0xFF43E6D0), fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable {
+            Text("LOOTI", color = Color(0xFFB56CFF), fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable {
                 adminTapCount += 1
                 if (adminTapCount >= 7) {
                     adminTapCount = 0
@@ -192,19 +226,19 @@ fun LootiApp() {
                 }
             })
             Text(
-                when (tab) { 0 -> "کتابخانه ویدئو"; 1 -> "تنظیمات"; 2 -> "تاریخچه تماشا"; 3 -> "منابع آنلاین"; 4 -> "کتابخانه بزرگسالان"; else -> "رسانه‌های شخصی" },
+                when (tab) { 0 -> "کتابخانه ویدئو"; 1 -> "تنظیمات"; 2 -> "تاریخچه تماشا"; 3 -> "منابع آنلاین"; 4 -> "کتابخانه بزرگسالان"; 5 -> "رسانه‌های شخصی"; else -> "علاقه‌مندی‌ها" },
                 color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                when (tab) { 0 -> "ویدئوها را خودکار یا دستی دسته‌بندی کن."; 1 -> "تنظیمات برنامه"; 2 -> "ویدئوهایی که اخیراً تماشا کرده‌ای."; 3 -> "لینک مستقیم، RSS و APIهای مجاز"; 4 -> "بخش مستقل و قفل‌شده"; else -> "فهرست رسانه‌های متعلق به پروفایل فعال" },
-                color = Color(0xFFB8C5DC)
+                when (tab) { 0 -> "ویدئوها را خودکار یا دستی دسته‌بندی کن."; 1 -> "تنظیمات برنامه"; 2 -> "ویدئوهایی که اخیراً تماشا کرده‌ای."; 3 -> "لینک مستقیم، RSS و APIهای مجاز"; 4 -> "بخش مستقل و قفل‌شده"; 5 -> "فهرست رسانه‌های متعلق به پروفایل فعال"; else -> "ویدئوهای ذخیره‌شده شما" },
+                color = Color(0xFFC8BDD8)
             )
             Spacer(Modifier.height(20.dp))
             if (profiles.isNotEmpty()) {
                 Box {
                     TextButton(onClick = { profileMenuExpanded = true }) {
-                        Text("پروفایل فعال: ${activeProfile?.name ?: "..."}  ▾", color = Color(0xFF43E6D0))
+                        Text("پروفایل فعال: ${activeProfile?.name ?: "..."}  ▾", color = Color(0xFFB56CFF))
                     }
                     DropdownMenu(expanded = profileMenuExpanded, onDismissRequest = { profileMenuExpanded = false }) {
                         profiles.forEach { profile ->
@@ -220,12 +254,61 @@ fun LootiApp() {
             if (tab == 0) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("دسته‌بندی‌ها", color = Color.White, fontWeight = FontWeight.SemiBold)
-                    TextButton(onClick = { showAddCategory = true }) { Text("+ دسته جدید", color = Color(0xFF43E6D0)) }
+                    TextButton(onClick = { showAddCategory = true }) { Text("+ دسته جدید", color = Color(0xFFB56CFF)) }
                 }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { FilterChip(selected = selectedCategory == "همه", onClick = { selectedCategory = "همه" }, label = { Text("همه") }) }
                     items(categories, key = { it.id }) { category ->
                         FilterChip(selected = selectedCategory == category.name, onClick = { selectedCategory = category.name }, label = { Text(category.name) })
+                    }
+                }
+                if (continueWatching.isNotEmpty()) {
+                    Spacer(Modifier.height(14.dp))
+                    Text("ادامه تماشا", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(8.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(continueWatching, key = { "continue-${it.uri}" }) { video ->
+                            val progress = if (video.durationMs > 0L) {
+                                (video.lastPositionMs.toFloat() / video.durationMs).coerceIn(0f, 1f)
+                            } else 0f
+                            Column(
+                                Modifier.width(148.dp)
+                                    .background(Color(0xFF171020), RoundedCornerShape(12.dp))
+                                    .clickable { selected = video }
+                                    .padding(8.dp)
+                            ) {
+                                Box(
+                                    Modifier.fillMaxWidth().height(82.dp)
+                                        .background(Color(0xFF281A35), RoundedCornerShape(8.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (!video.posterUrl.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = video.posterUrl,
+                                            contentDescription = video.title,
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    } else {
+                                        Text("▶", color = Color(0xFFD9A5FF), fontSize = 26.sp)
+                                    }
+                                }
+                                Spacer(Modifier.height(7.dp))
+                                Text(video.title, color = Color.White, fontSize = 12.sp, maxLines = 2)
+                                Spacer(Modifier.height(6.dp))
+                                LinearProgressIndicator(
+                                    progress = { progress },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = Color(0xFFB56CFF),
+                                    trackColor = Color(0xFF554366)
+                                )
+                                Text(
+                                    if (video.durationMs > 0L) "${(progress * 100).toInt()}٪ تکمیل‌شده" else "ادامه از آخرین نقطه",
+                                    color = Color(0xFFC8BDD8),
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
                     }
                 }
                 if (adultVideos.isNotEmpty()) {
@@ -236,7 +319,7 @@ fun LootiApp() {
                     ) {
                         Text("محتوای خصوصی", color = Color.White, fontWeight = FontWeight.SemiBold)
                         TextButton(onClick = { tab = 4 }) {
-                            Text(if (adultUnlocked) "کتابخانه خصوصی" else "بازکردن قفل", color = Color(0xFF43E6D0))
+                            Text(if (adultUnlocked) "کتابخانه خصوصی" else "بازکردن قفل", color = Color(0xFFB56CFF))
                         }
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -266,7 +349,7 @@ fun LootiApp() {
                                             contentScale = ContentScale.Crop
                                         )
                                     } else {
-                                        Icon(Icons.Default.Lock, contentDescription = "پوستر خصوصی", tint = Color(0xFF43E6D0), modifier = Modifier.size(28.dp))
+                                        Icon(Icons.Default.Lock, contentDescription = "پوستر خصوصی", tint = Color(0xFFB56CFF), modifier = Modifier.size(28.dp))
                                     }
                                 }
                                 Spacer(Modifier.height(6.dp))
@@ -288,10 +371,10 @@ fun LootiApp() {
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Color.White,
                             unfocusedTextColor = Color.White,
-                            focusedBorderColor = Color(0xFF43E6D0),
-                            unfocusedBorderColor = Color(0xFF40516F),
-                            focusedLabelColor = Color(0xFF43E6D0),
-                            unfocusedLabelColor = Color(0xFFB8C5DC)
+                            focusedBorderColor = Color(0xFFB56CFF),
+                            unfocusedBorderColor = Color(0xFF554366),
+                            focusedLabelColor = Color(0xFFB56CFF),
+                            unfocusedLabelColor = Color(0xFFC8BDD8)
                         )
                     )
                     Spacer(Modifier.height(8.dp))
@@ -321,21 +404,21 @@ fun LootiApp() {
                 if (videos.isEmpty()) {
                     Box(
                         Modifier.fillMaxWidth().weight(1f)
-                            .background(Color(0xFF151F33), RoundedCornerShape(20.dp))
+                            .background(Color(0xFF171020), RoundedCornerShape(20.dp))
                             .clickable { picker.launch(arrayOf("video/*")) },
                         contentAlignment = Alignment.Center
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Default.Folder, null, tint = Color(0xFF43E6D0), modifier = Modifier.size(44.dp))
+                            Icon(Icons.Default.Folder, null, tint = Color(0xFFB56CFF), modifier = Modifier.size(44.dp))
                             Spacer(Modifier.height(12.dp))
                             Text("هنوز ویدئویی اضافه نشده", color = Color.White, fontWeight = FontWeight.SemiBold)
-                            Text("برای انتخاب ویدئو لمس کن", color = Color(0xFFB8C5DC), fontSize = 13.sp)
+                            Text("برای انتخاب ویدئو لمس کن", color = Color(0xFFC8BDD8), fontSize = 13.sp)
                         }
                     }
                 } else {
                     if (visibleVideos.isEmpty()) {
                         Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                            Text("نتیجه‌ای برای جست‌وجوی شما پیدا نشد.", color = Color(0xFFB8C5DC))
+                            Text("نتیجه‌ای برای جست‌وجوی شما پیدا نشد.", color = Color(0xFFC8BDD8))
                         }
                     } else {
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -345,6 +428,7 @@ fun LootiApp() {
                                     categories = categories,
                                     onCategoryChange = { name -> scope.launch { dao.updateCategory(video.uri, name) } },
                                     onOpen = { selected = video },
+                                    onFavoriteToggle = { favorite -> scope.launch { dao.setFavorite(video.uri, favorite) } },
                                     onDuration = { duration ->
                                         if (duration > 0L && duration != video.durationMs) {
                                             scope.launch { dao.updateDuration(video.uri, duration) }
@@ -374,21 +458,22 @@ fun LootiApp() {
                     onAdminUnlockedChanged = { adminUnlocked = it }
                 )
             } else if (tab == 2) {
-                if (history.isEmpty()) {
+                if (visibleHistory.isEmpty()) {
                     Box(
                         Modifier.fillMaxWidth().weight(1f),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("هنوز ویدئویی تماشا نکرده‌ای.", color = Color(0xFFB8C5DC))
+                        Text("هنوز ویدئویی تماشا نکرده‌ای.", color = Color(0xFFC8BDD8))
                     }
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(history, key = { it.uri }) { video ->
+                        items(visibleHistory, key = { it.uri }) { video ->
                             VideoLibraryItem(
                                 video = video,
                                 categories = categories,
                                 onCategoryChange = { name -> scope.launch { dao.updateCategory(video.uri, name) } },
                                 onOpen = { selected = video },
+                                onFavoriteToggle = { favorite -> scope.launch { dao.setFavorite(video.uri, favorite) } },
                                 onDuration = { duration ->
                                     if (duration > 0L && duration != video.durationMs) {
                                         scope.launch { dao.updateDuration(video.uri, duration) }
@@ -427,7 +512,8 @@ fun LootiApp() {
                                 title = entry.name,
                                 category = "آنلاین",
                                 posterUrl = entry.posterUrl,
-                                mimeType = entry.mimeType
+                                mimeType = entry.mimeType,
+                                isPrivate = true
                             )
                         })
                     },
@@ -438,7 +524,7 @@ fun LootiApp() {
                         selected = VideoEntity(uri = url, title = title, category = "خصوصی", mimeType = mimeType)
                     }
                 )
-            } else {
+            } else if (tab == 5) {
                 activeProfile?.let { profile ->
                     PersonalLibraryScreen(
                         profileId = profile.id,
@@ -449,6 +535,26 @@ fun LootiApp() {
                             selected = VideoEntity(uri = uri, title = title, category = "شخصی")
                         }
                     )
+                }
+            } else {
+                if (favorites.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                        Text("هنوز محتوایی به علاقه‌مندی‌ها اضافه نکرده‌ای.", color = Color(0xFFC8BDD8))
+                    }
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(favorites, key = { it.uri }) { video ->
+                            VideoLibraryItem(
+                                video = video,
+                                categories = categories,
+                                onCategoryChange = { name -> scope.launch { dao.updateCategory(video.uri, name) } },
+                                onOpen = { selected = video },
+                                onFavoriteToggle = { favorite -> scope.launch { dao.setFavorite(video.uri, favorite) } },
+                                onDuration = { duration -> if (duration > 0L && duration != video.durationMs) scope.launch { dao.updateDuration(video.uri, duration) } },
+                                onDelete = { scope.launch { dao.delete(video.uri) } }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -505,6 +611,7 @@ private fun VideoLibraryItem(
     categories: List<CategoryEntity>,
     onCategoryChange: (String) -> Unit,
     onOpen: () -> Unit,
+    onFavoriteToggle: (Boolean) -> Unit,
     onDuration: (Long) -> Unit,
     onDelete: () -> Unit
 ) {
@@ -541,7 +648,7 @@ private fun VideoLibraryItem(
 
     Column(
         Modifier.fillMaxWidth()
-            .background(Color(0xFF151F33), RoundedCornerShape(22.dp))
+            .background(Color(0xFF171020), RoundedCornerShape(22.dp))
             .clickable(onClick = onOpen)
             .padding(12.dp)
     ) {
@@ -566,7 +673,7 @@ private fun VideoLibraryItem(
                         .background(Color(0xFF25334D), RoundedCornerShape(8.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.Folder, null, tint = Color(0xFF43E6D0))
+                    Icon(Icons.Default.Folder, null, tint = Color(0xFFB56CFF))
                 }
             }
             Spacer(Modifier.width(12.dp))
@@ -574,7 +681,7 @@ private fun VideoLibraryItem(
                 Text(video.title, color = Color.White, maxLines = 2)
                 Box {
                     TextButton(onClick = { categoryMenuExpanded = true }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
-                        Text("دسته: ${video.category}  ▾", color = Color(0xFF43E6D0), fontSize = 11.sp)
+                        Text("دسته: ${video.category}  ▾", color = Color(0xFFB56CFF), fontSize = 11.sp)
                     }
                     DropdownMenu(expanded = categoryMenuExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
                         categories.forEach { category ->
@@ -589,7 +696,7 @@ private fun VideoLibraryItem(
                     if (video.durationMs > 0L) formatTime(video.durationMs)
                     else if (video.uri.startsWith("http://", true) || video.uri.startsWith("https://", true)) "ویدئوی آنلاین"
                     else "ویدئوی محلی",
-                    color = Color(0xFFB8C5DC),
+                    color = Color(0xFFC8BDD8),
                     fontSize = 11.sp
                 )
             }
@@ -598,6 +705,13 @@ private fun VideoLibraryItem(
                     Icon(Icons.Default.MoreVert, contentDescription = "گزینه‌های ویدئو", tint = Color.White)
                 }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text(if (video.isFavorite) "حذف از علاقه‌مندی‌ها" else "افزودن به علاقه‌مندی‌ها") },
+                        onClick = {
+                            menuExpanded = false
+                            onFavoriteToggle(!video.isFavorite)
+                        }
+                    )
                     DropdownMenuItem(
                         text = { Text("حذف از کتابخانه") },
                         onClick = {
@@ -614,18 +728,18 @@ private fun VideoLibraryItem(
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier.fillMaxWidth(),
-                color = Color(0xFF43E6D0),
+                color = Color(0xFFB56CFF),
                 trackColor = Color(0xFF33415C)
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 formatTime(video.lastPositionMs) + " / " + formatTime(video.durationMs),
-                color = Color(0xFFB8C5DC),
+                color = Color(0xFFC8BDD8),
                 fontSize = 11.sp
             )
         } else {
             Spacer(Modifier.height(4.dp))
-            Text("برای ادامه پخش لمس کن", color = Color(0xFFB8C5DC), fontSize = 11.sp)
+            Text("برای ادامه پخش لمس کن", color = Color(0xFFC8BDD8), fontSize = 11.sp)
         }
     }
 

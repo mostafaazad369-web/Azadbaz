@@ -65,11 +65,15 @@ fun AdultLibraryScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("فقط منابعی را اضافه کن که دسترسی قانونی و مجاز به آن‌ها داری.") }
     var selectedSite by remember { mutableStateOf<AdultSite?>(null) }
+    var showTaktubeCatalog by remember { mutableStateOf(false) }
+    var showManualPageDialog by remember { mutableStateOf(false) }
+    var manualPageUrl by remember { mutableStateOf("") }
     LaunchedEffect(isUnlocked) {
         if (!isUnlocked) {
             selectedSite = null
+            showTaktubeCatalog = false
+            showManualPageDialog = false
         }
-
     }
 
     if (!isUnlocked) {
@@ -102,6 +106,11 @@ fun AdultLibraryScreen(
             }
             Text(message, style = MaterialTheme.typography.bodySmall)
         }
+    } else if (showTaktubeCatalog) {
+        TaktubeCatalogScreen(
+            onBack = { showTaktubeCatalog = false },
+            onOpenVideo = { _, url -> selectedSite = AdultSite("Taktube", url) }
+        )
     } else if (selectedSite != null) {
         val site = selectedSite!!
         AdultSiteBrowser(
@@ -131,7 +140,7 @@ fun AdultLibraryScreen(
                             try {
                                 onImportToMainLibrary(publicEntries)
                                 sources.firstOrNull { it.url == site.url }?.let { dao.updateLastSync(it.id, System.currentTimeMillis()) }
-                                message = "${publicEntries.size} ویدئو به کتابخانه اصلی اضافه یا با نسخه موجود ادغام شد."
+                                message = if (publicEntries.any { it.mimeType.equals("text/html", true) }) "صفحه ویدئو به‌عنوان پخش آنلاین به کتابخانه اصلی اضافه شد." else "${publicEntries.size} ویدئو به کتابخانه اصلی اضافه یا با نسخه موجود ادغام شد."
                             } catch (error: Exception) {
                                 message = "انتقال به کتابخانه اصلی ناموفق بود: ${error.message ?: "خطای نامشخص"}"
                             }
@@ -154,8 +163,10 @@ fun AdultLibraryScreen(
             Text("مرور وب‌سایت‌ها داخل برنامه", style = MaterialTheme.typography.titleMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(modifier = Modifier.weight(1f), onClick = {
-                    selectedSite = AdultSite("Taktube", "https://www.taktube.net/")
+                    showTaktubeCatalog = true
                 }) { Text("Taktube", maxLines = 1) }
+            OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = canAdminImport, onClick = { manualPageUrl = ""; showManualPageDialog = true }) { Text("افزودن ویدئو با لینک صفحه پخش") }
+            if (!canAdminImport) Text("ورود لینک و انتقال به کتابخانه اصلی فقط برای مدیر تأییدشده فعال است.", style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(modifier = Modifier.weight(1f), onClick = {
                     selectedSite = AdultSite("Pornhub", "https://www.pornhub.com/")
                 }) { Text("Pornhub", maxLines = 1) }
@@ -265,6 +276,28 @@ fun AdultLibraryScreen(
         )
     }
 
+    if (showManualPageDialog) {
+        AlertDialog(
+            onDismissRequest = { showManualPageDialog = false },
+            title = { Text("افزودن ویدئو از لینک صفحه پخش") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = manualPageUrl, onValueChange = { manualPageUrl = it.trim() }, modifier = Modifier.fillMaxWidth(), label = { Text("آدرس صفحه ویدئو در Taktube") }, placeholder = { Text("https://www.taktube.net/…") }, singleLine = true)
+                    Text("پس از وارد کردن لینک، صفحه باز می‌شود و Looti Player فقط لینک رسانه عمومی و قابل دسترس را بررسی می‌کند. محتوای DRM، لینک نیازمند ورود یا iframe غیرقابل‌دسترسی استخراج نمی‌شود.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (isAllowedTaktubePageUrl(manualPageUrl)) {
+                        selectedSite = AdultSite("Taktube", manualPageUrl, autoExtract = true)
+                        showManualPageDialog = false
+                    } else message = "لطفاً لینک صفحه ویدئوی HTTPS از دامنه taktube.net وارد کن."
+                }, enabled = manualPageUrl.isNotBlank() && canAdminImport) { Text("بازکردن و انتقال خودکار") }
+            },
+            dismissButton = { TextButton(onClick = { showManualPageDialog = false }) { Text("انصراف") } }
+        )
+    }
+
     if (showAddDialog) {
         AddAdultSourceDialog(onDismiss = { showAddDialog = false }, onAdd = { name, url, type ->
             scope.launch {
@@ -325,7 +358,7 @@ private fun adultCategory(title: String): String {
 }
 
 
-private data class AdultSite(val name: String, val url: String)
+private data class AdultSite(val name: String, val url: String, val autoExtract: Boolean = false)
 
 @Composable
 private fun AdultSiteBrowser(
@@ -336,6 +369,7 @@ private fun AdultSiteBrowser(
     onExtract: (List<AdultLibraryEntity>, String) -> Unit
 ) {
     val context = LocalContext.current
+    var autoExtractAttempted by remember(site.url) { mutableStateOf(false) }
     val webView = remember(site.url) {
         WebView(context).apply {
             settings.javaScriptEnabled = true
@@ -355,6 +389,15 @@ private fun AdultSiteBrowser(
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    val loadedView = view
+                    if (site.autoExtract && canAdminExtract && !autoExtractAttempted && loadedView != null && !url.isNullOrBlank() && isAllowedTaktubePageUrl(url)) {
+                        autoExtractAttempted = true
+                        loadedView.postDelayed({ if (loadedView.url == url) scanTaktubePage(loadedView, site, onMessage, onExtract) }, 1200L)
+                    }
+                }
+
                 override fun shouldOverrideUrlLoading(
                     view: WebView?,
                     request: android.webkit.WebResourceRequest?
@@ -392,81 +435,7 @@ private fun AdultSiteBrowser(
             }) { Text("بازگشت") }
             Text(site.name, style = MaterialTheme.typography.titleMedium)
             if (site.name.equals("Taktube", ignoreCase = true) && canAdminExtract) {
-                TextButton(onClick = {
-                    val script = """
-                        (function() {
-                          const found = [];
-                          const seen = new Set();
-                          const isHttp = value => /^https?:/i.test(value || '');
-                          const resolveHttp = (value, base) => { try { const url = new URL(value, base); return isHttp(url.href) ? url.href : ''; } catch (_) { return ''; } };
-                          function add(raw, title, poster, mime) {
-                            if (!raw) return;
-                            try {
-                              const url = new URL(raw, document.baseURI);
-                              if (!isHttp(url.href)) return;
-                              const path = url.pathname.toLowerCase();
-                              const extensionMatch = /\.(mp4|m4v|webm|mov|m3u8|mpd)$/.test(path);
-                              const mimeMatch = /^(video\/|application\/(vnd\.apple\.mpegurl|x-mpegurl|dash\+xml))/i.test(mime || '');
-                              if (!extensionMatch && !mimeMatch) return;
-                              const inferredMime = mime || (path.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : path.endsWith('.mpd') ? 'application/dash+xml' : path.endsWith('.webm') ? 'video/webm' : /\.(mp4|m4v|mov)$/.test(path) ? 'video/mp4' : '');
-                              if (seen.has(url.href)) {
-                                const existing = found.find(item => item.url === url.href);
-                                if (existing && !existing.mime && inferredMime) existing.mime = inferredMime;
-                                if (existing && !existing.poster && poster) existing.poster = poster;
-                                return;
-                              }
-                              seen.add(url.href);
-                              found.push({url:url.href, title:title || document.title || 'Taktube video', poster:poster || '', mime:inferredMime});
-                            } catch (_) {}
-                          }
-                          function scan(doc, depth) {
-                            if (!doc || depth > 2) return;
-                            const title = doc.querySelector('meta[property="og:title"]')?.content || doc.title || 'Taktube video';
-                            const pagePoster = resolveHttp(doc.querySelector('meta[property="og:image"]')?.content || '', doc.baseURI);
-                            doc.querySelectorAll('video').forEach(video => {
-                              const poster = video.poster || pagePoster;
-                              add(video.currentSrc, title, poster, video.getAttribute('type'));
-                              add(video.src, title, poster, video.getAttribute('type'));
-                              video.querySelectorAll('source').forEach(source => add(source.src, title, poster, source.type));
-                            });
-                            doc.querySelectorAll('source').forEach(source => add(source.src, title, pagePoster, source.type));
-                            doc.querySelectorAll('meta[property="og:video"], meta[property="og:video:url"], meta[name="twitter:player:stream"]').forEach(meta => add(meta.content, title, pagePoster, meta.getAttribute('type')));
-                            doc.querySelectorAll('script[type="application/ld+json"]').forEach(jsonScript => {
-                              try {
-                                const data = JSON.parse(jsonScript.textContent || 'null');
-                                const visit = value => {
-                                  if (!value || typeof value !== 'object') return;
-                                  if (Array.isArray(value)) return value.forEach(visit);
-                                  if (typeof value.contentUrl === 'string') add(value.contentUrl, value.name || title, resolveHttp(value.thumbnailUrl || '', doc.baseURI) || pagePoster, value.encodingFormat || '');
-                                  Object.values(value).forEach(visit);
-                                };
-                                visit(data);
-                              } catch (_) {}
-                            });
-                            doc.querySelectorAll('iframe').forEach(frame => {
-                              try { if (frame.contentDocument) scan(frame.contentDocument, depth + 1); } catch (_) {}
-                            });
-                          }
-                          scan(document, 0);
-                          return JSON.stringify({items:found});
-                        })();
-                    """.trimIndent()
-                    webView.evaluateJavascript(script) { raw ->
-                        runCatching {
-                            val decoded = JSONTokener(raw ?: "\"{}\"").nextValue() as String
-                            val items = JSONObject(decoded).optJSONArray("items") ?: JSONArray()
-                            val pageUrl = webView.url ?: site.url
-                            val entries = (0 until items.length()).mapNotNull { index ->
-                                val item = items.optJSONObject(index) ?: return@mapNotNull null
-                                val mediaUrl = item.optString("url")
-                                if (!mediaUrl.startsWith("https://") && !mediaUrl.startsWith("http://")) return@mapNotNull null
-                                AdultLibraryEntity(name = item.optString("title").ifBlank { site.name }, url = mediaUrl, entryType = "VIDEO", category = adultCategory(item.optString("title")), sourceUrl = pageUrl, posterUrl = item.optString("poster").takeIf { it.startsWith("https://") || it.startsWith("http://") }, mimeType = item.optString("mime").takeIf { it.isNotBlank() })
-                            }
-                            if (entries.isEmpty()) onMessage("در این صفحه لینک مستقیم عمومی ویدئو پیدا نشد؛ ممکن است ویدئو در iframe یا پخش‌کننده محافظت‌شده باشد.")
-                            else onExtract(entries, pageUrl)
-                        }.onFailure { onMessage("استخراج ناموفق بود: ${it.message ?: "خطای نامشخص"}") }
-                    }
-                }) { Text("استخراج ویدئوهای صفحه") }
+                TextButton(onClick = { scanTaktubePage(webView, site, onMessage, onExtract) }) { Text("استخراج ویدئوهای صفحه") }
             }
             if (site.name.equals("Taktube", ignoreCase = true) && !canAdminExtract) {
                 Text("استخراج و انتقال فقط برای مدیر تأییدشده فعال است.", style = MaterialTheme.typography.labelSmall)
@@ -477,5 +446,115 @@ private fun AdultSiteBrowser(
             factory = { webView },
             modifier = Modifier.fillMaxWidth().weight(1f)
         )
+    }
+}
+
+
+private fun isAllowedTaktubePageUrl(value: String): Boolean {
+    val uri = runCatching { Uri.parse(value) }.getOrNull() ?: return false
+    return uri.scheme.equals("https", true) && uri.host?.lowercase() in setOf("www.taktube.net", "taktube.net") && uri.userInfo.isNullOrBlank() && uri.path.orEmpty().let { it.isNotBlank() && it != "/" }
+}
+
+private fun scanTaktubePage(
+    webView: WebView,
+    site: AdultSite,
+    onMessage: (String) -> Unit,
+    onExtract: (List<AdultLibraryEntity>, String) -> Unit
+) {
+    val script = """
+        (function() {
+          const found = [];
+          const seen = new Set();
+          const isHttp = value => /^https?:/i.test(value || '');
+          const resolveHttp = (value, base) => { try { const url = new URL(value, base); return isHttp(url.href) ? url.href : ''; } catch (_) { return ''; } };
+          function add(raw, title, poster, mime) {
+            if (!raw) return;
+            try {
+              const url = new URL(raw, document.baseURI);
+              if (!isHttp(url.href)) return;
+              const path = url.pathname.toLowerCase();
+              const extensionMatch = /\.(mp4|m4v|webm|mov|m3u8|mpd)$/.test(path);
+              const mimeMatch = /^(video\/|application\/(vnd\.apple\.mpegurl|x-mpegurl|dash\+xml))/i.test(mime || '');
+              if (!extensionMatch && !mimeMatch) return;
+              const inferredMime = mime || (path.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : path.endsWith('.mpd') ? 'application/dash+xml' : path.endsWith('.webm') ? 'video/webm' : /\.(mp4|m4v|mov)$/.test(path) ? 'video/mp4' : '');
+              if (seen.has(url.href)) {
+                const existing = found.find(item => item.url === url.href);
+                if (existing && !existing.mime && inferredMime) existing.mime = inferredMime;
+                if (existing && !existing.poster && poster) existing.poster = poster;
+                return;
+              }
+              seen.add(url.href);
+              found.push({url:url.href, title:title || document.title || 'Taktube video', poster:poster || '', mime:inferredMime});
+            } catch (_) {}
+          }
+          function scan(doc, depth) {
+            if (!doc || depth > 2) return;
+            const title = doc.querySelector('meta[property="og:title"]')?.content || doc.title || 'Taktube video';
+            const pagePoster = resolveHttp(doc.querySelector('meta[property="og:image"]')?.content || '', doc.baseURI);
+            doc.querySelectorAll('video').forEach(video => {
+              const poster = video.poster || pagePoster;
+              add(video.currentSrc, title, poster, video.getAttribute('type'));
+              add(video.src, title, poster, video.getAttribute('type'));
+              video.querySelectorAll('source').forEach(source => add(source.src, title, poster, source.type));
+            });
+            doc.querySelectorAll('source').forEach(source => add(source.src, title, pagePoster, source.type));
+            doc.querySelectorAll('meta[property="og:video"], meta[property="og:video:url"], meta[name="twitter:player:stream"]').forEach(meta => add(meta.content, title, pagePoster, meta.getAttribute('type')));
+            doc.querySelectorAll('script[type="application/ld+json"]').forEach(jsonScript => {
+              try {
+                const data = JSON.parse(jsonScript.textContent || 'null');
+                const visit = value => {
+                  if (!value || typeof value !== 'object') return;
+                  if (Array.isArray(value)) return value.forEach(visit);
+                  if (typeof value.contentUrl === 'string') add(value.contentUrl, value.name || title, resolveHttp(value.thumbnailUrl || '', doc.baseURI) || pagePoster, value.encodingFormat || '');
+                  Object.values(value).forEach(visit);
+                };
+                visit(data);
+              } catch (_) {}
+            });
+            doc.querySelectorAll('iframe').forEach(frame => {
+              try { if (frame.contentDocument) scan(frame.contentDocument, depth + 1); } catch (_) {}
+            });
+          }
+          scan(document, 0);
+          const pageTitle = document.querySelector('meta[property="og:title"]')?.content || document.title || 'Taktube video';
+          const pagePoster = resolveHttp(document.querySelector('meta[property="og:image"]')?.content || '', document.baseURI);
+          return JSON.stringify({items:found,title:pageTitle,poster:pagePoster});
+        })();
+    """.trimIndent()
+    webView.evaluateJavascript(script) { raw ->
+        runCatching {
+            val decoded = JSONTokener(raw ?: "\"{}\"").nextValue() as String
+            val result = JSONObject(decoded)
+            val items = result.optJSONArray("items") ?: JSONArray()
+            val pageTitle = result.optString("title").ifBlank { site.name }
+            val pagePoster = result.optString("poster").takeIf { it.startsWith("https://") || it.startsWith("http://") }
+            val pageUrl = webView.url ?: site.url
+            val entries = (0 until items.length()).mapNotNull { index ->
+                val item = items.optJSONObject(index) ?: return@mapNotNull null
+                val mediaUrl = item.optString("url")
+                if (!mediaUrl.startsWith("https://") && !mediaUrl.startsWith("http://")) return@mapNotNull null
+                AdultLibraryEntity(name = item.optString("title").ifBlank { site.name }, url = mediaUrl, entryType = "VIDEO", category = adultCategory(item.optString("title")), sourceUrl = pageUrl, posterUrl = item.optString("poster").takeIf { it.startsWith("https://") || it.startsWith("http://") }, mimeType = item.optString("mime").takeIf { it.isNotBlank() })
+            }
+            if (entries.isEmpty()) {
+                val pageUri = runCatching { Uri.parse(pageUrl) }.getOrNull()
+                if (pageUri != null && pageUri.scheme.equals("https", true) && pageUri.host?.lowercase() in setOf("www.taktube.net", "taktube.net")) {
+                    val onlinePage = AdultLibraryEntity(
+                        name = pageTitle,
+                        url = pageUrl,
+                        entryType = "VIDEO",
+                        category = adultCategory(pageTitle),
+                        sourceUrl = pageUrl,
+                        posterUrl = pagePoster,
+                        mimeType = "text/html"
+                    )
+                    onMessage("لینک رسانه مستقیم پیدا نشد؛ صفحه عمومی برای پخش آنلاین ذخیره می‌شود.")
+                    onExtract(listOf(onlinePage), pageUrl)
+                } else {
+                    onMessage("رسانه مستقیم پیدا نشد و آدرس صفحه برای پخش آنلاین معتبر نیست.")
+                }
+            } else {
+                onExtract(entries, pageUrl)
+            }
+        }.onFailure { onMessage("استخراج ناموفق بود: ${it.message ?: "خطای نامشخص"}") }
     }
 }

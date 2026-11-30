@@ -2,9 +2,9 @@ name: Android APK
 
 on:
   push:
-    branches: [ main, master, feature/adult-home-lock-playback ]
+    branches: [ main, master, feature/adult-home-lock-playback, feature/taktube-catalog-current-base ]
   pull_request:
-    branches: [ main, master ]
+    branches: [ main, master, feature/adult-home-lock-playback ]
   workflow_dispatch:
 
 permissions:
