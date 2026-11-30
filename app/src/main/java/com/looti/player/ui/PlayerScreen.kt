@@ -42,6 +42,7 @@ import kotlinx.coroutines.delay
 fun PlayerScreen(
     uri: Uri,
     title: String,
+    mimeType: String? = null,
     startPositionMs: Long = 0L,
     onProgress: (positionMs: Long, durationMs: Long) -> Unit,
     onBack: () -> Unit
@@ -72,7 +73,7 @@ fun PlayerScreen(
 
     val exoPlayer = remember(uri) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(createMediaItem(uri), startPositionMs.coerceAtLeast(0L))
+            setMediaItem(createMediaItem(uri, mimeType), startPositionMs.coerceAtLeast(0L))
             prepare()
             playWhenReady = true
         }
@@ -122,7 +123,7 @@ fun PlayerScreen(
                     .setLanguage("fa")
                     .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
                     .build()
-                val item = createMediaItem(uri).buildUpon()
+                val item = createMediaItem(uri, mimeType).buildUpon()
                     .setSubtitleConfigurations(listOf(subtitle))
                     .build()
                 exoPlayer.setMediaItem(item, position.coerceAtLeast(0L))
@@ -329,15 +330,25 @@ fun PlayerScreen(
 }
 
 
-private fun createMediaItem(uri: Uri): MediaItem {
+private fun createMediaItem(uri: Uri, declaredMimeType: String? = null): MediaItem {
     val path = uri.encodedPath.orEmpty().lowercase()
-    val mimeType = when {
+    val extensionMimeType = when {
         path.endsWith(".m3u8") -> MimeTypes.APPLICATION_M3U8
         path.endsWith(".mpd") -> MimeTypes.APPLICATION_MPD
+        path.endsWith(".webm") -> MimeTypes.VIDEO_WEBM
+        path.endsWith(".mp4") || path.endsWith(".m4v") || path.endsWith(".mov") -> MimeTypes.VIDEO_MP4
         else -> null
+    }
+    val normalizedMimeType = declaredMimeType?.substringBefore(';')?.trim()?.lowercase()
+    val resolvedMimeType = when {
+        normalizedMimeType in setOf("application/vnd.apple.mpegurl", "application/x-mpegurl", "application/mpegurl") ->
+            MimeTypes.APPLICATION_M3U8
+        normalizedMimeType == "application/dash+xml" -> MimeTypes.APPLICATION_MPD
+        normalizedMimeType?.startsWith("video/") == true -> normalizedMimeType
+        else -> extensionMimeType
     }
     return MediaItem.Builder()
         .setUri(uri)
-        .apply { mimeType?.let(::setMimeType) }
+        .apply { resolvedMimeType?.let(::setMimeType) }
         .build()
 }

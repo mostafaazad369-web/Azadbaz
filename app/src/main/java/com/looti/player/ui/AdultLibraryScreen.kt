@@ -47,7 +47,7 @@ import org.json.JSONTokener
 fun AdultLibraryScreen(
     dao: AdultLibraryDao,
     onImportToMainLibrary: suspend (List<AdultLibraryEntity>) -> Unit,
-    onPlay: (String, String) -> Unit,
+    onPlay: (String, String, String?) -> Unit,
     isUnlocked: Boolean,
     onUnlockedChanged: (Boolean) -> Unit,
     canAdminImport: Boolean,
@@ -174,7 +174,7 @@ fun AdultLibraryScreen(
                                 if (source.entryType == "SOURCE_WEBSITE") {
                                     TextButton(onClick = { selectedSite = AdultSite(source.name, source.url) }) { Text("بازکردن داخل برنامه") }
                                 } else if (source.entryType == "SOURCE_DIRECT") {
-                                    TextButton(onClick = { onPlay(source.url, source.name) }) { Icon(Icons.Default.PlayArrow, null); Text("پخش") }
+                                    TextButton(onClick = { onPlay(source.url, source.name, null) }) { Icon(Icons.Default.PlayArrow, null); Text("پخش") }
                                 } else {
                                     TextButton(onClick = {
                                         scope.launch {
@@ -220,7 +220,7 @@ fun AdultLibraryScreen(
                                         }
                                     }
                                 }
-                                IconButton(onClick = { onPlay(video.url, video.name) }) { Icon(Icons.Default.PlayArrow, contentDescription = "پخش") }
+                                IconButton(onClick = { onPlay(video.url, video.name, video.mimeType) }) { Icon(Icons.Default.PlayArrow, contentDescription = "پخش") }
                                 TextButton(onClick = { scope.launch { dao.delete(video.id) } }) { Text("حذف") }
                             }
                         }
@@ -392,13 +392,20 @@ private fun AdultSiteBrowser(
                             if (!raw) return;
                             try {
                               const url = new URL(raw, document.baseURI);
-                              if (!isHttp(url.href) || seen.has(url.href)) return;
+                              if (!isHttp(url.href)) return;
                               const path = url.pathname.toLowerCase();
                               const extensionMatch = /\.(mp4|m4v|webm|mov|m3u8|mpd)$/.test(path);
                               const mimeMatch = /^(video\/|application\/(vnd\.apple\.mpegurl|x-mpegurl|dash\+xml))/i.test(mime || '');
                               if (!extensionMatch && !mimeMatch) return;
+                              const inferredMime = mime || (/\\.m3u8$/.test(path) ? 'application/vnd.apple.mpegurl' : /\\.mpd$/.test(path) ? 'application/dash+xml' : /\\.webm$/.test(path) ? 'video/webm' : /\\.(mp4|m4v|mov)$/.test(path) ? 'video/mp4' : '');
+                              if (seen.has(url.href)) {
+                                const existing = found.find(item => item.url === url.href);
+                                if (existing && !existing.mime && inferredMime) existing.mime = inferredMime;
+                                if (existing && !existing.poster && poster) existing.poster = poster;
+                                return;
+                              }
                               seen.add(url.href);
-                              found.push({url:url.href, title:title || document.title || 'Taktube video', poster:poster || ''});
+                              found.push({url:url.href, title:title || document.title || 'Taktube video', poster:poster || '', mime:inferredMime});
                             } catch (_) {}
                           }
                           function scan(doc, depth) {
@@ -442,7 +449,7 @@ private fun AdultSiteBrowser(
                                 val item = items.optJSONObject(index) ?: return@mapNotNull null
                                 val mediaUrl = item.optString("url")
                                 if (!mediaUrl.startsWith("https://") && !mediaUrl.startsWith("http://")) return@mapNotNull null
-                                AdultLibraryEntity(name = item.optString("title").ifBlank { site.name }, url = mediaUrl, entryType = "VIDEO", category = adultCategory(item.optString("title")), sourceUrl = pageUrl, posterUrl = item.optString("poster").takeIf { it.startsWith("https://") || it.startsWith("http://") })
+                                AdultLibraryEntity(name = item.optString("title").ifBlank { site.name }, url = mediaUrl, entryType = "VIDEO", category = adultCategory(item.optString("title")), sourceUrl = pageUrl, posterUrl = item.optString("poster").takeIf { it.startsWith("https://") || it.startsWith("http://") }, mimeType = item.optString("mime").takeIf { it.isNotBlank() })
                             }
                             if (entries.isEmpty()) onMessage("در این صفحه لینک مستقیم عمومی ویدئو پیدا نشد؛ ممکن است ویدئو در iframe یا پخش‌کننده محافظت‌شده باشد.")
                             else onExtract(entries, pageUrl)

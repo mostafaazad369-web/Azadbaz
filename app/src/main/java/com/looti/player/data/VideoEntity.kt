@@ -12,5 +12,6 @@ data class VideoEntity(
     val durationMs: Long = 0L,
     val lastWatchedAt: Long = 0L,
     val category: String = "بدون دسته",
-    val posterUrl: String? = null
+    val posterUrl: String? = null,
+    val mimeType: String? = null
 )

@@ -18,5 +18,6 @@ data class AdultLibraryEntity(
     val sourceUrl: String? = null,
     val addedAt: Long = System.currentTimeMillis(),
     val lastSyncAt: Long = 0L,
-    val posterUrl: String? = null
+    val posterUrl: String? = null,
+    val mimeType: String? = null
 )

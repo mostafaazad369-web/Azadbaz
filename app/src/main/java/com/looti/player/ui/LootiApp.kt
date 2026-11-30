@@ -131,6 +131,7 @@ fun LootiApp() {
         PlayerScreen(
             uri = Uri.parse(video.uri),
             title = video.title,
+            mimeType = video.mimeType,
             startPositionMs = video.lastPositionMs,
             onProgress = { position, duration ->
                 scope.launch { dao.updateProgress(video.uri, position, duration, System.currentTimeMillis()) }
@@ -425,15 +426,16 @@ fun LootiApp() {
                                 uri = entry.url,
                                 title = entry.name,
                                 category = "آنلاین",
-                                posterUrl = entry.posterUrl
+                                posterUrl = entry.posterUrl,
+                                mimeType = entry.mimeType
                             )
                         })
                     },
                     isUnlocked = adultUnlocked,
                     onUnlockedChanged = { adultUnlocked = it },
                     canAdminImport = canManageSources,
-                    onPlay = { url, title ->
-                        selected = VideoEntity(uri = url, title = title, category = "خصوصی")
+                    onPlay = { url, title, mimeType ->
+                        selected = VideoEntity(uri = url, title = title, category = "خصوصی", mimeType = mimeType)
                     }
                 )
             } else {
