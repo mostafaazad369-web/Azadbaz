@@ -364,15 +364,52 @@ private fun AdultSiteBrowser(
                 TextButton(onClick = {
                     val script = """
                         (function() {
-                          const title = document.querySelector('meta[property="og:title"]')?.content || document.title || 'Taktube video';
-                          const poster = document.querySelector('meta[property="og:image"]')?.content || document.querySelector('video[poster]')?.poster || '';
                           const found = [];
-                          document.querySelectorAll('video').forEach(v => {
-                            [v.currentSrc, v.src, ...Array.from(v.querySelectorAll('source')).map(s => s.src)].forEach(u => {
-                              if (u && /^https?:/i.test(u) && /\.(mp4|m4v|webm|mov|m3u8)(?:$|[?#])/i.test(u)) found.push({url:u,title:title,poster:poster});
+                          const seen = new Set();
+                          const isHttp = value => /^https?:/i.test(value || '');
+                          function add(raw, title, poster, mime) {
+                            if (!raw) return;
+                            try {
+                              const url = new URL(raw, document.baseURI);
+                              if (!isHttp(url.href) || seen.has(url.href)) return;
+                              const path = url.pathname.toLowerCase();
+                              const extensionMatch = /\\.(mp4|m4v|webm|mov|m3u8|mpd)$/.test(path);
+                              const mimeMatch = /^(video\\/|application\\/(vnd\\.apple\\.mpegurl|x-mpegurl|dash\\+xml))/i.test(mime || '');
+                              if (!extensionMatch && !mimeMatch) return;
+                              seen.add(url.href);
+                              found.push({url:url.href, title:title || document.title || 'Taktube video', poster:poster || ''});
+                            } catch (_) {}
+                          }
+                          function scan(doc, depth) {
+                            if (!doc || depth > 2) return;
+                            const title = doc.querySelector('meta[property="og:title"]')?.content || doc.title || 'Taktube video';
+                            const pagePoster = doc.querySelector('meta[property="og:image"]')?.content || '';
+                            doc.querySelectorAll('video').forEach(video => {
+                              const poster = video.poster || pagePoster;
+                              add(video.currentSrc, title, poster, video.getAttribute('type'));
+                              add(video.src, title, poster, video.getAttribute('type'));
+                              video.querySelectorAll('source').forEach(source => add(source.src, title, poster, source.type));
                             });
-                          });
-                          return JSON.stringify({items:Array.from(new Map(found.map(x => [x.url,x])).values())});
+                            doc.querySelectorAll('source').forEach(source => add(source.src, title, pagePoster, source.type));
+                            doc.querySelectorAll('meta[property="og:video"], meta[property="og:video:url"], meta[name="twitter:player:stream"]').forEach(meta => add(meta.content, title, pagePoster, meta.getAttribute('type')));
+                            doc.querySelectorAll('script[type="application/ld+json"]').forEach(jsonScript => {
+                              try {
+                                const data = JSON.parse(jsonScript.textContent || 'null');
+                                const visit = value => {
+                                  if (!value || typeof value !== 'object') return;
+                                  if (Array.isArray(value)) return value.forEach(visit);
+                                  if (typeof value.contentUrl === 'string') add(value.contentUrl, value.name || title, value.thumbnailUrl || pagePoster, value.encodingFormat || '');
+                                  Object.values(value).forEach(visit);
+                                };
+                                visit(data);
+                              } catch (_) {}
+                            });
+                            doc.querySelectorAll('iframe').forEach(frame => {
+                              try { if (frame.contentDocument) scan(frame.contentDocument, depth + 1); } catch (_) {}
+                            });
+                          }
+                          scan(document, 0);
+                          return JSON.stringify({items:found});
                         })();
                     """.trimIndent()
                     webView.evaluateJavascript(script) { raw ->
