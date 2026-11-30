@@ -135,25 +135,25 @@ fun AdultLibraryScreen(
                 items(sources, key = { it.id }) { source ->
                     Card {
                         Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                            Text(site.name, style = MaterialTheme.typography.titleMedium)
-                            Text(site.url, style = MaterialTheme.typography.bodySmall)
+                            Text(source.name, style = MaterialTheme.typography.titleMedium)
+                            Text(source.url, style = MaterialTheme.typography.bodySmall)
                             val syncText = if (source.lastSyncAt == 0L) "هنوز انجام نشده" else DateFormat.getDateTimeInstance().format(Date(source.lastSyncAt))
                             Text("آخرین همگام‌سازی: " + syncText, style = MaterialTheme.typography.labelSmall)
                             Row {
                                 if (source.entryType == "SOURCE_WEBSITE") {
-                                    TextButton(onClick = { selectedSite = AdultSite(site.name, site.url) }) { Text("بازکردن داخل برنامه") }
+                                    TextButton(onClick = { selectedSite = AdultSite(source.name, source.url) }) { Text("بازکردن داخل برنامه") }
                                 } else if (source.entryType == "SOURCE_DIRECT") {
-                                    TextButton(onClick = { onPlay(site.url, site.name) }) { Icon(Icons.Default.PlayArrow, null); Text("پخش") }
+                                    TextButton(onClick = { onPlay(source.url, source.name) }) { Icon(Icons.Default.PlayArrow, null); Text("پخش") }
                                 } else {
                                     TextButton(onClick = {
                                         scope.launch {
-                                            message = "در حال همگام‌سازی " + site.name
+                                            message = "در حال همگام‌سازی " + source.name
                                             runCatching {
                                                 val type = if (source.entryType == "SOURCE_RSS") "RSS" else "JSON_API"
-                                                withContext(Dispatchers.IO) { OnlineFeedReader.read(site.url, type) }
+                                                withContext(Dispatchers.IO) { OnlineFeedReader.read(source.url, type) }
                                             }.onSuccess { entries ->
                                                 dao.upsertAll(entries.map {
-                                                    AdultLibraryEntity(name = it.title, url = it.url, entryType = "VIDEO", category = adultCategory(it.title), sourceUrl = site.url)
+                                                    AdultLibraryEntity(name = it.title, url = it.url, entryType = "VIDEO", category = adultCategory(it.title), sourceUrl = source.url)
                                                 })
                                                 dao.updateLastSync(source.id, System.currentTimeMillis())
                                                 message = entries.size.toString() + " مورد همگام‌سازی شد."
@@ -161,7 +161,7 @@ fun AdultLibraryScreen(
                                         }
                                     }) { Icon(Icons.Default.Refresh, null); Text("همگام‌سازی") }
                                 }
-                                TextButton(onClick = { scope.launch { dao.deleteVideosForSource(site.url); dao.delete(source.id) } }) { Text("حذف منبع") }
+                                TextButton(onClick = { scope.launch { dao.deleteVideosForSource(source.url); dao.delete(source.id) } }) { Text("حذف منبع") }
                             }
                         }
                     }
