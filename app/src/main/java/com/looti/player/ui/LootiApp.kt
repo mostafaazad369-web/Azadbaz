@@ -37,7 +37,6 @@ import com.looti.player.data.LootiDatabase
 import com.looti.player.data.VideoEntity
 import com.looti.player.data.CategoryEntity
 import com.looti.player.data.ProfileEntity
-import com.looti.player.data.AdultApiVideo
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -75,7 +74,6 @@ fun LootiApp() {
     var showAdminPanel by remember { mutableStateOf(false) }
     var adminUnlocked by remember { mutableStateOf(false) }
     var adultUnlocked by remember { mutableStateOf(false) }
-    var adultApiVideos by remember { mutableStateOf<List<AdultApiVideo>>(emptyList()) }
     val canManageSources = adminUnlocked && activeProfile?.role == ProfileEntity.ROLE_ADMIN
     LaunchedEffect(activeProfileId) {
         if (activeProfile?.role != ProfileEntity.ROLE_ADMIN) adminUnlocked = false
@@ -430,8 +428,6 @@ fun LootiApp() {
                     dao = adultLibraryDao,
                     isUnlocked = adultUnlocked,
                     onUnlockedChanged = { adultUnlocked = it },
-                    apiVideos = adultApiVideos,
-                    onApiVideosChanged = { adultApiVideos = it },
                     onPlay = { url, title ->
                         selected = VideoEntity(uri = url, title = title, category = "خصوصی")
                     }
