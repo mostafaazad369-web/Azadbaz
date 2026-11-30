@@ -71,6 +71,7 @@ fun LootiApp() {
     var showAdminPanel by remember { mutableStateOf(false) }
     var adminUnlocked by remember { mutableStateOf(false) }
     val canManageSources = adminUnlocked && activeProfile?.role == ProfileEntity.ROLE_ADMIN
+    LaunchedEffect(activeProfileId) { if (activeProfile?.role != ProfileEntity.ROLE_ADMIN) adminUnlocked = false }
     var selectedCategory by remember { mutableStateOf("همه") }
     var showAddCategory by remember { mutableStateOf(false) }
     var newCategoryName by remember { mutableStateOf("") }
