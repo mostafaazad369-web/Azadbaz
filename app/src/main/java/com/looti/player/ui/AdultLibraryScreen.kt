@@ -373,8 +373,8 @@ private fun AdultSiteBrowser(
                               const url = new URL(raw, document.baseURI);
                               if (!isHttp(url.href) || seen.has(url.href)) return;
                               const path = url.pathname.toLowerCase();
-                              const extensionMatch = /\\.(mp4|m4v|webm|mov|m3u8|mpd)$/.test(path);
-                              const mimeMatch = /^(video\\/|application\\/(vnd\\.apple\\.mpegurl|x-mpegurl|dash\\+xml))/i.test(mime || '');
+                              const extensionMatch = /\.(mp4|m4v|webm|mov|m3u8|mpd)$/.test(path);
+                              const mimeMatch = /^(video\/|application\/(vnd\.apple\.mpegurl|x-mpegurl|dash\+xml))/i.test(mime || '');
                               if (!extensionMatch && !mimeMatch) return;
                               seen.add(url.href);
                               found.push({url:url.href, title:title || document.title || 'Taktube video', poster:poster || ''});
