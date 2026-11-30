@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -49,6 +50,7 @@ fun LootiApp() {
     val onlineSourceDao = remember(database) { database.onlineSourceDao() }
     val profileDao = remember(database) { database.profileDao() }
     val personalMediaDao = remember(database) { database.personalMediaDao() }
+    val adultLibraryDao = remember(database) { database.adultLibraryDao() }
     val profiles by profileDao.observeProfiles().collectAsState(initial = emptyList())
     var activeProfileId by remember { mutableStateOf("local-admin") }
     var profileMenuExpanded by remember { mutableStateOf(false) }
@@ -61,6 +63,7 @@ fun LootiApp() {
     val categories by categoryDao.observeAll().collectAsState(initial = emptyList())
     val videos by dao.observeAll().collectAsState(initial = emptyList())
     val history by dao.observeHistory().collectAsState(initial = emptyList())
+    val adultVideos by adultLibraryDao.observeVideos().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf<VideoEntity?>(null) }
     var tab by remember { mutableStateOf(0) }
@@ -70,8 +73,12 @@ fun LootiApp() {
     var adminTapCount by remember { mutableStateOf(0) }
     var showAdminPanel by remember { mutableStateOf(false) }
     var adminUnlocked by remember { mutableStateOf(false) }
+    var adultUnlocked by remember { mutableStateOf(false) }
     val canManageSources = adminUnlocked && activeProfile?.role == ProfileEntity.ROLE_ADMIN
-    LaunchedEffect(activeProfileId) { if (activeProfile?.role != ProfileEntity.ROLE_ADMIN) adminUnlocked = false }
+    LaunchedEffect(activeProfileId) {
+        if (activeProfile?.role != ProfileEntity.ROLE_ADMIN) adminUnlocked = false
+        adultUnlocked = false
+    }
     var selectedCategory by remember { mutableStateOf("همه") }
     var showAddCategory by remember { mutableStateOf(false) }
     var newCategoryName by remember { mutableStateOf("") }
@@ -125,7 +132,9 @@ fun LootiApp() {
             title = video.title,
             startPositionMs = video.lastPositionMs,
             onProgress = { position, duration ->
-                scope.launch { dao.updateProgress(video.uri, position, duration, System.currentTimeMillis()) }
+                if (video.category != "خصوصی") {
+                    scope.launch { dao.updateProgress(video.uri, position, duration, System.currentTimeMillis()) }
+                }
             },
             onBack = { selected = null }
         )
@@ -209,6 +218,48 @@ fun LootiApp() {
                 }
             }
             if (tab == 0) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                    color = Color.Black,
+                    shape = RoundedCornerShape(18.dp),
+                    onClick = { tab = 4 }
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Lock, contentDescription = null, tint = Color(0xFF43E6D0))
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("کتابخانه خصوصی", color = Color.White, fontWeight = FontWeight.Bold)
+                                Text(if (adultUnlocked) "قفل باز است · ${adultVideos.size} ویدئو" else "برای بازکردن قفل لمس کن", color = Color(0xFFB8C5DC), fontSize = 12.sp)
+                            }
+                            Text(if (adultUnlocked) "مدیریت" else "قفل", color = Color(0xFF43E6D0), fontSize = 12.sp)
+                        }
+                        if (adultUnlocked) {
+                            Spacer(Modifier.height(12.dp))
+                            if (adultVideos.isEmpty()) {
+                                Text("هنوز ویدئویی اضافه نشده است.", color = Color(0xFFB8C5DC), fontSize = 12.sp)
+                            } else {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(adultVideos, key = { it.id }) { adultVideo ->
+                                        Surface(
+                                            modifier = Modifier.width(150.dp).clickable {
+                                                selected = VideoEntity(uri = adultVideo.url, title = adultVideo.name, category = "خصوصی")
+                                            },
+                                            color = Color(0xFF171717),
+                                            shape = RoundedCornerShape(12.dp)
+                                        ) {
+                                            Column(Modifier.padding(12.dp)) {
+                                                Text(adultVideo.name, color = Color.White, maxLines = 2, fontSize = 13.sp)
+                                                Spacer(Modifier.height(6.dp))
+                                                Text("پخش ویدئو", color = Color(0xFF43E6D0), fontSize = 11.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("دسته‌بندی‌ها", color = Color.White, fontWeight = FontWeight.SemiBold)
                     TextButton(onClick = { showAddCategory = true }) { Text("+ دسته جدید", color = Color(0xFF43E6D0)) }
@@ -362,7 +413,10 @@ fun LootiApp() {
                 )
             } else if (tab == 4) {
                 AdultLibraryScreen(
-                    dao = database.adultLibraryDao(),
+                    dao = adultLibraryDao,
+                    unlocked = adultUnlocked,
+                    canManage = canManageSources,
+                    onUnlockedChange = { adultUnlocked = it },
                     onPlay = { url, title ->
                         selected = VideoEntity(uri = url, title = title, category = "خصوصی")
                     }

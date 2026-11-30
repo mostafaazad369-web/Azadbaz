@@ -37,14 +37,19 @@ import java.util.Date
 import java.util.concurrent.Executor
 
 @Composable
-fun AdultLibraryScreen(dao: AdultLibraryDao, onPlay: (String, String) -> Unit) {
+fun AdultLibraryScreen(
+    dao: AdultLibraryDao,
+    unlocked: Boolean,
+    canManage: Boolean,
+    onUnlockedChange: (Boolean) -> Unit,
+    onPlay: (String, String) -> Unit
+) {
     val context = LocalContext.current
     val activity = context as? FragmentActivity
     val prefs = remember(context) { context.getSharedPreferences("adult_library_privacy", 0) }
     val sources by dao.observeSources().collectAsState(initial = emptyList())
     val videos by dao.observeVideos().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
-    var unlocked by remember { mutableStateOf(false) }
     var pinConfigured by remember { mutableStateOf(!prefs.getString("pin_hash", null).isNullOrBlank()) }
     var pinInput by remember { mutableStateOf("") }
     var pinConfirm by remember { mutableStateOf("") }
@@ -77,7 +82,7 @@ fun AdultLibraryScreen(dao: AdultLibraryDao, onPlay: (String, String) -> Unit) {
                 Button(onClick = {
                     val salt = prefs.getString("pin_salt", "").orEmpty()
                     if (pinInput.length in 4..8 && pinDigest(pinInput, salt) == prefs.getString("pin_hash", "")) {
-                        unlocked = true
+                        onUnlockedChange(true)
                         pinInput = ""
                     } else message = "PIN درست نیست."
                 }) { Text("باز کردن قفل") }
@@ -85,7 +90,7 @@ fun AdultLibraryScreen(dao: AdultLibraryDao, onPlay: (String, String) -> Unit) {
                     OutlinedButton(onClick = {
                         val executor: Executor = context.mainExecutor
                         val prompt = BiometricPrompt(activity, executor, object : BiometricPrompt.AuthenticationCallback() {
-                            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { unlocked = true }
+                            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { onUnlockedChange(true) }
                             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) { message = "احراز هویت انجام نشد: " + errString }
                         })
                         prompt.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle("باز کردن کتابخانه خصوصی").setSubtitle("تأیید هویت برای دسترسی").setNegativeButtonText("استفاده از PIN").build())
@@ -121,8 +126,8 @@ fun AdultLibraryScreen(dao: AdultLibraryDao, onPlay: (String, String) -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("کتابخانه بزرگسالان", style = MaterialTheme.typography.titleLarge)
                 Row {
-                    IconButton(onClick = { unlocked = false }) { Icon(Icons.Default.Lock, contentDescription = "قفل کردن") }
-                    IconButton(onClick = { showAddDialog = true }) { Icon(Icons.Default.Add, contentDescription = "افزودن منبع") }
+                    IconButton(onClick = { onUnlockedChange(false) }) { Icon(Icons.Default.Lock, contentDescription = "قفل کردن") }
+                    if (canManage) IconButton(onClick = { showAddDialog = true }) { Icon(Icons.Default.Add, contentDescription = "افزودن منبع") }
                 }
             }
             Text("این فهرست در کتابخانه اصلی و تاریخچه معمولی نمایش داده نمی‌شود.", style = MaterialTheme.typography.bodySmall)
@@ -175,7 +180,7 @@ fun AdultLibraryScreen(dao: AdultLibraryDao, onPlay: (String, String) -> Unit) {
                                         }
                                     }) { Icon(Icons.Default.Refresh, null); Text("همگام‌سازی") }
                                 }
-                                TextButton(onClick = { scope.launch { dao.deleteVideosForSource(source.url); dao.delete(source.id) } }) { Text("حذف منبع") }
+                                if (canManage) TextButton(onClick = { scope.launch { dao.deleteVideosForSource(source.url); dao.delete(source.id) } }) { Text("حذف منبع") }
                             }
                         }
                     }
@@ -199,7 +204,7 @@ fun AdultLibraryScreen(dao: AdultLibraryDao, onPlay: (String, String) -> Unit) {
                                     }
                                 }
                                 IconButton(onClick = { onPlay(video.url, video.name) }) { Icon(Icons.Default.PlayArrow, contentDescription = "پخش") }
-                                TextButton(onClick = { scope.launch { dao.delete(video.id) } }) { Text("حذف") }
+                                if (canManage) TextButton(onClick = { scope.launch { dao.delete(video.id) } }) { Text("حذف") }
                             }
                         }
                     }
@@ -238,7 +243,7 @@ fun AdultLibraryScreen(dao: AdultLibraryDao, onPlay: (String, String) -> Unit) {
                     val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
                     prefs.edit().putString("pin_salt", salt).putString("pin_hash", pinDigest(pinInput, salt)).apply()
                     pinConfigured = true
-                    unlocked = true
+                    onUnlockedChange(true)
                     pinInput = ""; pinConfirm = ""; showPinDialog = false
                 }, enabled = pinInput.length in 4..8 && pinInput == pinConfirm) { Text("ذخیره") }
             },
@@ -246,7 +251,7 @@ fun AdultLibraryScreen(dao: AdultLibraryDao, onPlay: (String, String) -> Unit) {
         )
     }
 
-    if (showAddDialog) {
+    if (showAddDialog && canManage) {
         AddAdultSourceDialog(onDismiss = { showAddDialog = false }, onAdd = { name, url, type ->
             scope.launch {
                 val kind = when (type) {
