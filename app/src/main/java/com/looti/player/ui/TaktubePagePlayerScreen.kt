@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -80,8 +81,11 @@ fun TaktubePagePlayerScreen(
                 }
 
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                    val target = request?.url ?: return true
-                    return !isAllowedTaktubePlaybackPage(target.toString())
+                    val navigation = request ?: return true
+                    // Cross-origin player frames are allowed to render normally;
+                    // only top-level navigation is restricted to the Taktube site.
+                    if (!navigation.isForMainFrame) return false
+                    return !isAllowedTaktubePlaybackPage(navigation.url.toString())
                 }
 
                 override fun onReceivedError(
