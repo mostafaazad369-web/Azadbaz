@@ -18,18 +18,18 @@ import androidx.work.WorkManager
 import java.util.concurrent.TimeUnit
 
 private val LootiColors = darkColorScheme(
-    primary = Color(0xFF43E6D0),
-    onPrimary = Color(0xFF062521),
-    secondary = Color(0xFFB39DFF),
-    onSecondary = Color(0xFF211640),
+    primary = Color(0xFFB56CFF),
+    onPrimary = Color(0xFF210D32),
+    secondary = Color(0xFFD9A5FF),
+    onSecondary = Color(0xFF2A123B),
     tertiary = Color(0xFFFFC078),
-    background = Color(0xFF0B1020),
-    onBackground = Color(0xFFF4F7FF),
-    surface = Color(0xFF151F33),
-    onSurface = Color(0xFFF4F7FF),
-    surfaceVariant = Color(0xFF202D46),
-    onSurfaceVariant = Color(0xFFB8C5DC),
-    outline = Color(0xFF40516F)
+    background = Color(0xFF09060F),
+    onBackground = Color(0xFFF8F3FF),
+    surface = Color(0xFF171020),
+    onSurface = Color(0xFFF8F3FF),
+    surfaceVariant = Color(0xFF281A35),
+    onSurfaceVariant = Color(0xFFC8BDD8),
+    outline = Color(0xFF554366)
 )
 
 class MainActivity : FragmentActivity() {
@@ -48,8 +48,8 @@ class MainActivity : FragmentActivity() {
             feedSync
         )
         WindowCompat.setDecorFitsSystemWindows(window, true)
-        window.statusBarColor = android.graphics.Color.rgb(11, 16, 32)
-        window.navigationBarColor = android.graphics.Color.rgb(15, 23, 42)
+        window.statusBarColor = android.graphics.Color.rgb(9, 6, 15)
+        window.navigationBarColor = android.graphics.Color.rgb(23, 16, 32)
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = false
 
