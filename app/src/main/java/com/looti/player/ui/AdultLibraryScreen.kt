@@ -46,7 +46,7 @@ import org.json.JSONTokener
 @Composable
 fun AdultLibraryScreen(
     dao: AdultLibraryDao,
-    onImportToMainLibrary: (List<AdultLibraryEntity>) -> Unit,
+    onImportToMainLibrary: suspend (List<AdultLibraryEntity>) -> Unit,
     onPlay: (String, String) -> Unit,
     isUnlocked: Boolean,
     onUnlockedChanged: (Boolean) -> Unit,
