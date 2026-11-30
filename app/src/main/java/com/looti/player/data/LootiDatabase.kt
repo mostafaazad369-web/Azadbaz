@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         OnlineVideoEntity::class, AdultLibraryEntity::class,
         ProfileEntity::class, PersonalMediaEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class LootiDatabase : RoomDatabase() {
@@ -97,6 +97,12 @@ abstract class LootiDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE adult_library ADD COLUMN posterUrl TEXT")
+            }
+        }
+
         private fun seedCatalog(db: SupportSQLiteDatabase) {
             val sources = listOf(
                 Triple("فیلیمو", "https://www.filimo.com/", "فیلم و سریال ایرانی"),
@@ -134,7 +140,7 @@ abstract class LootiDatabase : RoomDatabase() {
         fun getInstance(context: Context): LootiDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(context.applicationContext, LootiDatabase::class.java, "looti-player.db")
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .addCallback(SEED_DEFAULT_DATA)
                     .build().also { INSTANCE = it }
             }
