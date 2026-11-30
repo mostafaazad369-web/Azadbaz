@@ -29,6 +29,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -52,6 +53,7 @@ fun PlayerScreen(
     var screenLocked by remember(uri) { mutableStateOf(false) }
     var isFullscreen by remember(uri) { mutableStateOf(false) }
     var fullscreenControlsVisible by remember(uri) { mutableStateOf(true) }
+    var playbackError by remember(uri) { mutableStateOf<String?>(null) }
 
     val subtitlePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -72,6 +74,20 @@ fun PlayerScreen(
             prepare()
             playWhenReady = true
         }
+    }
+
+    DisposableEffect(exoPlayer) {
+        val listener = object : androidx.media3.common.Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                playbackError = listOfNotNull(error.errorCodeName, error.message, error.cause?.message)
+                    .distinct().joinToString(" · ").ifBlank { "خطای ناشناخته در پخش" }
+            }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == androidx.media3.common.Player.STATE_READY) playbackError = null
+            }
+        }
+        exoPlayer.addListener(listener)
+        onDispose { exoPlayer.removeListener(listener) }
     }
 
     LaunchedEffect(isFullscreen, activity) {
@@ -269,6 +285,27 @@ fun PlayerScreen(
                         contentDescription = if (screenLocked) "بازکردن قفل کنترل‌ها" else "قفل کنترل‌ها",
                         tint = Color.White
                     )
+                }
+            }
+
+            if (playbackError != null) {
+                Surface(
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).fillMaxWidth().padding(12.dp),
+                    color = Color(0xF02B1720),
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("پخش ویدئو ناموفق بود", color = Color.White, style = MaterialTheme.typography.titleSmall)
+                        Text(playbackError.orEmpty(), color = Color(0xFFFFCDD2), style = MaterialTheme.typography.bodySmall)
+                        if (uri.scheme.equals("http", true) || uri.scheme.equals("https", true)) {
+                            Text("توجه: آدرس باید لینک مستقیم فایل ویدئو یا جریان پخش باشد؛ لینک صفحه وب معمولاً قابل پخش مستقیم نیست.", color = Color(0xFFDDC8CE), style = MaterialTheme.typography.bodySmall)
+                        }
+                        TextButton(onClick = {
+                            playbackError = null
+                            exoPlayer.prepare()
+                            exoPlayer.playWhenReady = true
+                        }) { Text("تلاش دوباره", color = Color(0xFF43E6D0)) }
+                    }
                 }
             }
 
