@@ -226,7 +226,7 @@ fun LootiApp() {
                         FilterChip(selected = selectedCategory == category.name, onClick = { selectedCategory = category.name }, label = { Text(category.name) })
                     }
                 }
-                if (adultVideos.isNotEmpty() || adultApiVideos.isNotEmpty()) {
+                if (adultVideos.isNotEmpty()) {
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -262,24 +262,7 @@ fun LootiApp() {
                                 Text(if (adultUnlocked) adultVideo.name else "محتوای قفل‌شده", color = Color.White, fontSize = 12.sp, maxLines = 2)
                             }
                         }
-                        items(adultApiVideos, key = { "adult-api-${it.id}" }) { apiVideo ->
-                            Column(
-                                Modifier.width(116.dp)
-                                    .clickable { tab = 4 }
-                                    .background(Color.Black, RoundedCornerShape(12.dp))
-                                    .padding(8.dp)
-                            ) {
-                                Box(
-                                    Modifier.fillMaxWidth().height(104.dp)
-                                        .background(Color.Black, RoundedCornerShape(8.dp)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Default.Lock, contentDescription = "پوستر خصوصی", tint = Color(0xFF43E6D0), modifier = Modifier.size(28.dp))
-                                }
-                                Spacer(Modifier.height(6.dp))
-                                Text(if (adultUnlocked) apiVideo.title else "محتوای قفل‌شده", color = Color.White, fontSize = 12.sp, maxLines = 2)
-                            }
-                        }
+
                     }
                 }
                 if (videos.isNotEmpty()) {
