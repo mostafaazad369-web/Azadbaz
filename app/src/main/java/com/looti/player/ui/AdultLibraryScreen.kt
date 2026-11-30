@@ -140,7 +140,7 @@ fun AdultLibraryScreen(
                             try {
                                 onImportToMainLibrary(publicEntries)
                                 sources.firstOrNull { it.url == site.url }?.let { dao.updateLastSync(it.id, System.currentTimeMillis()) }
-                                message = "${publicEntries.size} ویدئو به کتابخانه اصلی اضافه یا با نسخه موجود ادغام شد."
+                                message = if (publicEntries.any { it.mimeType.equals("text/html", true) }) "صفحه ویدئو به‌عنوان پخش آنلاین به کتابخانه اصلی اضافه شد." else "${publicEntries.size} ویدئو به کتابخانه اصلی اضافه یا با نسخه موجود ادغام شد."
                             } catch (error: Exception) {
                                 message = "انتقال به کتابخانه اصلی ناموفق بود: ${error.message ?: "خطای نامشخص"}"
                             }
@@ -516,13 +516,18 @@ private fun scanTaktubePage(
             });
           }
           scan(document, 0);
-          return JSON.stringify({items:found});
+          const pageTitle = document.querySelector('meta[property="og:title"]')?.content || document.title || 'Taktube video';
+          const pagePoster = resolveHttp(document.querySelector('meta[property="og:image"]')?.content || '', document.baseURI);
+          return JSON.stringify({items:found,title:pageTitle,poster:pagePoster});
         })();
     """.trimIndent()
     webView.evaluateJavascript(script) { raw ->
         runCatching {
             val decoded = JSONTokener(raw ?: "\"{}\"").nextValue() as String
-            val items = JSONObject(decoded).optJSONArray("items") ?: JSONArray()
+            val result = JSONObject(decoded)
+            val items = result.optJSONArray("items") ?: JSONArray()
+            val pageTitle = result.optString("title").ifBlank { site.name }
+            val pagePoster = result.optString("poster").takeIf { it.startsWith("https://") || it.startsWith("http://") }
             val pageUrl = webView.url ?: site.url
             val entries = (0 until items.length()).mapNotNull { index ->
                 val item = items.optJSONObject(index) ?: return@mapNotNull null
@@ -530,8 +535,26 @@ private fun scanTaktubePage(
                 if (!mediaUrl.startsWith("https://") && !mediaUrl.startsWith("http://")) return@mapNotNull null
                 AdultLibraryEntity(name = item.optString("title").ifBlank { site.name }, url = mediaUrl, entryType = "VIDEO", category = adultCategory(item.optString("title")), sourceUrl = pageUrl, posterUrl = item.optString("poster").takeIf { it.startsWith("https://") || it.startsWith("http://") }, mimeType = item.optString("mime").takeIf { it.isNotBlank() })
             }
-            if (entries.isEmpty()) onMessage("در این صفحه لینک مستقیم عمومی ویدئو پیدا نشد؛ ممکن است ویدئو در iframe یا پخش‌کننده محافظت‌شده باشد.")
-            else onExtract(entries, pageUrl)
+            if (entries.isEmpty()) {
+                val pageUri = runCatching { Uri.parse(pageUrl) }.getOrNull()
+                if (pageUri?.scheme.equals("https", true) && pageUri.host?.lowercase() in setOf("www.taktube.net", "taktube.net")) {
+                    val onlinePage = AdultLibraryEntity(
+                        name = pageTitle,
+                        url = pageUrl,
+                        entryType = "VIDEO",
+                        category = adultCategory(pageTitle),
+                        sourceUrl = pageUrl,
+                        posterUrl = pagePoster,
+                        mimeType = "text/html"
+                    )
+                    onMessage("لینک رسانه مستقیم پیدا نشد؛ صفحه عمومی برای پخش آنلاین ذخیره می‌شود.")
+                    onExtract(listOf(onlinePage), pageUrl)
+                } else {
+                    onMessage("رسانه مستقیم پیدا نشد و آدرس صفحه برای پخش آنلاین معتبر نیست.")
+                }
+            } else {
+                onExtract(entries, pageUrl)
+            }
         }.onFailure { onMessage("استخراج ناموفق بود: ${it.message ?: "خطای نامشخص"}") }
     }
 }
