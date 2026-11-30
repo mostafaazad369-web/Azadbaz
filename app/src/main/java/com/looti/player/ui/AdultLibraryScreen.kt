@@ -5,6 +5,10 @@ import android.net.Uri
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.*
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.viewinterop.AndroidView
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
 import androidx.compose.ui.viewinterop.AndroidView
 import android.os.Build
 import android.webkit.WebView
@@ -59,6 +63,7 @@ fun AdultLibraryScreen(
     var message by remember { mutableStateOf("فقط منابعی را اضافه کن که دسترسی قانونی و مجاز به آن‌ها داری.") }
     var apiLoading by remember { mutableStateOf(false) }
     var selectedApiVideo by remember { mutableStateOf<AdultApiVideo?>(null) }
+    var selectedSite by remember { mutableStateOf<AdultSite?>(null) }
     LaunchedEffect(isUnlocked) {
         if (!isUnlocked) selectedApiVideo = null
         if (isUnlocked && apiVideos.isEmpty() && !apiLoading) {
@@ -100,6 +105,8 @@ fun AdultLibraryScreen(
             }
             Text(message, style = MaterialTheme.typography.bodySmall)
         }
+    } else if (selectedSite != null) {
+        AdultSiteBrowser(site = selectedSite!!, onBack = { selectedSite = null })
     } else if (selectedApiVideo != null) {
         val video = selectedApiVideo!!
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -133,6 +140,23 @@ fun AdultLibraryScreen(
             }
             Text("پوسترهای این بخش در صفحه اصلی سیاه و قفل‌شده نمایش داده می‌شوند؛ عنوان و پخش فقط پس از بازکردن قفل در دسترس است.", style = MaterialTheme.typography.bodySmall)
             Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("مرور ویدئوهای سه وب‌سایت", style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                    selectedSite = AdultSite("Taktube", "https://www.taktube.net/")
+                }) { Text("Taktube", maxLines = 1) }
+                OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                    selectedSite = AdultSite("Pornhub", "https://www.pornhub.com/")
+                }) { Text("Pornhub", maxLines = 1) }
+                OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                    selectedSite = AdultSite("Looti.net", "https://www.looti.net/")
+                }) { Text("Looti.net", maxLines = 1) }
+            }
+            Text(
+                "صفحه اصلی و فهرست هر سایت داخل برنامه باز می‌شود؛ پخش به پلیر رسمی همان سایت وابسته است.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("ویدئوهای تازه از کاتالوگ آنلاین", style = MaterialTheme.typography.titleMedium)
                 TextButton(enabled = !apiLoading, onClick = {
@@ -308,5 +332,75 @@ private fun adultCategory(title: String): String {
         listOf("movie", "film", "فیلم").any { value.contains(it) } -> "فیلم"
         listOf("clip", "short", "کلیپ").any { value.contains(it) } -> "کلیپ"
         else -> "بدون دسته"
+    }
+}
+
+
+private data class AdultSite(val name: String, val url: String)
+
+@Composable
+private fun AdultSiteBrowser(site: AdultSite, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val webView = remember(site.url) {
+        WebView(context).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.setSupportMultipleWindows(false)
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            settings.loadsImagesAutomatically = true
+            settings.blockNetworkImage = false
+            settings.setGeolocationEnabled(false)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                settings.safeBrowsingEnabled = true
+            }
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: android.webkit.WebResourceRequest?
+                ): Boolean {
+                    val target = request?.url ?: return true
+                    return target.scheme != "https"
+                }
+            }
+            webChromeClient = WebChromeClient()
+            loadUrl(site.url)
+        }
+    }
+
+    BackHandler {
+        if (webView.canGoBack()) webView.goBack() else onBack()
+    }
+
+    DisposableEffect(webView) {
+        onDispose {
+            webView.stopLoading()
+            webView.webChromeClient = null
+            webView.webViewClient = WebViewClient()
+            webView.destroy()
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            TextButton(onClick = {
+                if (webView.canGoBack()) webView.goBack() else onBack()
+            }) { Text("بازگشت") }
+            Text(site.name, style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = { webView.reload() }) { Text("تازه‌سازی") }
+        }
+        AndroidView(
+            factory = { webView },
+            modifier = Modifier.fillMaxWidth().weight(1f)
+        )
     }
 }
