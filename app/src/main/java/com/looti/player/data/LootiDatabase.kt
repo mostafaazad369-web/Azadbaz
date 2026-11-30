@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         OnlineVideoEntity::class, AdultLibraryEntity::class,
         ProfileEntity::class, PersonalMediaEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class LootiDatabase : RoomDatabase() {
@@ -88,6 +88,35 @@ abstract class LootiDatabase : RoomDatabase() {
             )
         }
 
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE online_sources ADD COLUMN category TEXT NOT NULL DEFAULT 'فیلم و سریال'")
+                database.execSQL("ALTER TABLE online_sources ADD COLUMN playbackMode TEXT NOT NULL DEFAULT 'WEBSITE'")
+                database.execSQL("ALTER TABLE online_sources ADD COLUMN isBuiltIn INTEGER NOT NULL DEFAULT 0")
+                seedCatalog(database)
+            }
+        }
+
+        private fun seedCatalog(db: SupportSQLiteDatabase) {
+            val sources = listOf(
+                Triple("فیلیمو", "https://www.filimo.com/", "فیلم و سریال ایرانی"),
+                Triple("نماوا", "https://www.namava.ir/", "فیلم و سریال ایرانی"),
+                Triple("فیلم‌نت", "https://filmnet.ir/", "فیلم و سریال ایرانی"),
+                Triple("شیدا", "https://sheyda.com/", "فیلم و سریال ایرانی"),
+                Triple("هاشور", "https://hashure.com/", "مستند و مستقل"),
+                Triple("تلوبیون", "https://telewebion.com/", "برنامه و آرشیو تلویزیون"),
+                Triple("پارسیموندو", "https://parsimondo.de/fa/", "فیلم و سریال ایرانی")
+            )
+            sources.forEach { (name, url, category) ->
+                db.execSQL(
+                    "INSERT INTO online_sources (name, url, type, enabled, addedAt, lastCheckedAt, category, playbackMode, isBuiltIn) " +
+                        "SELECT ?, ?, 'WEBSITE', 1, ?, 0, ?, 'WEBSITE', 1 " +
+                        "WHERE NOT EXISTS (SELECT 1 FROM online_sources WHERE url = ?)",
+                    arrayOf<Any>(name, url, System.currentTimeMillis(), category, url)
+                )
+            }
+        }
+
         private val SEED_DEFAULT_DATA = object : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
@@ -97,6 +126,7 @@ abstract class LootiDatabase : RoomDatabase() {
                 )
                 createProfileTables(db)
                 insertDefaultAdmin(db)
+                seedCatalog(db)
             }
         }
 
@@ -104,7 +134,7 @@ abstract class LootiDatabase : RoomDatabase() {
         fun getInstance(context: Context): LootiDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(context.applicationContext, LootiDatabase::class.java, "looti-player.db")
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .addCallback(SEED_DEFAULT_DATA)
                     .build().also { INSTANCE = it }
             }
