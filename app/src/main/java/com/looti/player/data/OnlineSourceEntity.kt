@@ -1,5 +1,6 @@
 package com.looti.player.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -13,8 +14,8 @@ data class OnlineSourceEntity(
     val enabled: Boolean = true,
     val addedAt: Long = System.currentTimeMillis(),
     val lastCheckedAt: Long = 0L,
-    val category: String = "فیلم و سریال",
+    @ColumnInfo(defaultValue = "'فیلم و سریال'") val category: String = "فیلم و سریال",
     // OFFICIAL_EMBED, WEBSITE, DIRECT, RSS, JSON_API
-    val playbackMode: String = "WEBSITE",
-    val isBuiltIn: Boolean = false
+    @ColumnInfo(defaultValue = "'WEBSITE'") val playbackMode: String = "WEBSITE",
+    @ColumnInfo(defaultValue = "0") val isBuiltIn: Boolean = false
 )
