@@ -111,6 +111,13 @@ fun LootiApp() {
         history.filter { !it.isPrivate || adultUnlocked }
     }
 
+    val continueWatching = remember(videos) {
+        videos.filter {
+            !it.isPrivate && it.lastPositionMs > 0L &&
+                (it.durationMs <= 0L || it.lastPositionMs < it.durationMs)
+        }.sortedByDescending { it.lastWatchedAt }.take(12)
+    }
+
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
@@ -253,6 +260,55 @@ fun LootiApp() {
                     item { FilterChip(selected = selectedCategory == "همه", onClick = { selectedCategory = "همه" }, label = { Text("همه") }) }
                     items(categories, key = { it.id }) { category ->
                         FilterChip(selected = selectedCategory == category.name, onClick = { selectedCategory = category.name }, label = { Text(category.name) })
+                    }
+                }
+                if (continueWatching.isNotEmpty()) {
+                    Spacer(Modifier.height(14.dp))
+                    Text("ادامه تماشا", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(8.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(continueWatching, key = { "continue-${it.uri}" }) { video ->
+                            val progress = if (video.durationMs > 0L) {
+                                (video.lastPositionMs.toFloat() / video.durationMs).coerceIn(0f, 1f)
+                            } else 0f
+                            Column(
+                                Modifier.width(148.dp)
+                                    .background(Color(0xFF171020), RoundedCornerShape(12.dp))
+                                    .clickable { selected = video }
+                                    .padding(8.dp)
+                            ) {
+                                Box(
+                                    Modifier.fillMaxWidth().height(82.dp)
+                                        .background(Color(0xFF281A35), RoundedCornerShape(8.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (!video.posterUrl.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = video.posterUrl,
+                                            contentDescription = video.title,
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    } else {
+                                        Text("▶", color = Color(0xFFD9A5FF), fontSize = 26.sp)
+                                    }
+                                }
+                                Spacer(Modifier.height(7.dp))
+                                Text(video.title, color = Color.White, fontSize = 12.sp, maxLines = 2)
+                                Spacer(Modifier.height(6.dp))
+                                LinearProgressIndicator(
+                                    progress = { progress },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = Color(0xFFB56CFF),
+                                    trackColor = Color(0xFF554366)
+                                )
+                                Text(
+                                    if (video.durationMs > 0L) "${(progress * 100).toInt()}٪ تکمیل‌شده" else "ادامه از آخرین نقطه",
+                                    color = Color(0xFFC8BDD8),
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
                     }
                 }
                 if (adultVideos.isNotEmpty()) {
