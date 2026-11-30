@@ -1,6 +1,7 @@
 package com.looti.player.ui
 
 import android.net.Uri
+import android.content.Intent
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.provider.OpenableColumns
@@ -68,6 +69,8 @@ fun LootiApp() {
     var sortMode by remember { mutableStateOf("recent") }
     var adminTapCount by remember { mutableStateOf(0) }
     var showAdminPanel by remember { mutableStateOf(false) }
+    var adminUnlocked by remember { mutableStateOf(false) }
+    val canManageSources = adminUnlocked && activeProfile?.role == ProfileEntity.ROLE_ADMIN
     var selectedCategory by remember { mutableStateOf("همه") }
     var showAddCategory by remember { mutableStateOf(false) }
     var newCategoryName by remember { mutableStateOf("") }
@@ -309,7 +312,8 @@ fun LootiApp() {
                 SettingsScreen(
                     showAdminPanel = showAdminPanel,
                     onCloseAdminPanel = { showAdminPanel = false },
-                    profileDao = profileDao
+                    profileDao = profileDao,
+                    onAdminUnlockedChanged = { adminUnlocked = it }
                 )
             } else if (tab == 2) {
                 if (history.isEmpty()) {
@@ -350,12 +354,9 @@ fun LootiApp() {
             } else if (tab == 3) {
                 OnlineSourcesScreen(
                     dao = onlineSourceDao,
-                    onPlay = { url, title ->
-                        scope.launch {
-                            val online = VideoEntity(uri = url, title = title, category = "آنلاین")
-                            dao.upsert(online)
-                            selected = online
-                        }
+                    canManage = canManageSources,
+                    onPlay = { url, _ ->
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                     }
                 )
             } else if (tab == 4) {
