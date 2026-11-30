@@ -37,7 +37,8 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     showAdminPanel: Boolean = false,
     onCloseAdminPanel: () -> Unit = {},
-    profileDao: ProfileDao? = null
+    profileDao: ProfileDao? = null,
+    onAdminUnlockedChanged: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val store = remember(context) { SettingsStore(context) }
@@ -55,6 +56,9 @@ fun SettingsScreen(
     var unlocked by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+
+    LaunchedEffect(unlocked, showAdminPanel) { onAdminUnlockedChanged(unlocked && showAdminPanel) }
+    LaunchedEffect(showAdminPanel) { if (!showAdminPanel) unlocked = false }
 
     Column(
         modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp).verticalScroll(rememberScrollState()),
@@ -285,12 +289,12 @@ fun SettingsScreen(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("تغییر PIN مدیر") }
-                    Button(onClick = { unlocked = false }, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = { unlocked = false; onAdminUnlockedChanged(false) }, modifier = Modifier.fillMaxWidth()) {
                         Text("قفل‌کردن پنل")
                     }
                 }
                 message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-                Button(onClick = { unlocked = false; loginPin = ""; onCloseAdminPanel() }, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { unlocked = false; onAdminUnlockedChanged(false); loginPin = ""; onCloseAdminPanel() }, modifier = Modifier.fillMaxWidth()) {
                     Text("بستن پنل مدیریت")
                 }
             }
