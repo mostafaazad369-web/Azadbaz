@@ -38,6 +38,7 @@ import com.looti.player.data.LootiDatabase
 import com.looti.player.data.VideoEntity
 import com.looti.player.data.CategoryEntity
 import com.looti.player.data.ProfileEntity
+import com.looti.player.ui.TaktubePagePlayerScreen
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -128,16 +129,34 @@ fun LootiApp() {
     }
 
     selected?.let { video ->
-        PlayerScreen(
-            uri = Uri.parse(video.uri),
-            title = video.title,
-            mimeType = video.mimeType,
-            startPositionMs = video.lastPositionMs,
-            onProgress = { position, duration ->
-                scope.launch { dao.updateProgress(video.uri, position, duration, System.currentTimeMillis()) }
-            },
-            onBack = { selected = null }
-        )
+        if (video.mimeType.equals("text/html", ignoreCase = true)) {
+            TaktubePagePlayerScreen(
+                url = video.uri,
+                title = video.title,
+                onOpened = {
+                    scope.launch {
+                        dao.updateProgress(
+                            video.uri,
+                            video.lastPositionMs,
+                            video.durationMs,
+                            System.currentTimeMillis()
+                        )
+                    }
+                },
+                onBack = { selected = null }
+            )
+        } else {
+            PlayerScreen(
+                uri = Uri.parse(video.uri),
+                title = video.title,
+                mimeType = video.mimeType,
+                startPositionMs = video.lastPositionMs,
+                onProgress = { position, duration ->
+                    scope.launch { dao.updateProgress(video.uri, position, duration, System.currentTimeMillis()) }
+                },
+                onBack = { selected = null }
+            )
+        }
         return
     }
 
