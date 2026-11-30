@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         OnlineVideoEntity::class, AdultLibraryEntity::class,
         ProfileEntity::class, PersonalMediaEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class LootiDatabase : RoomDatabase() {
@@ -103,6 +103,20 @@ abstract class LootiDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE videos ADD COLUMN posterUrl TEXT")
+                database.execSQL(
+                    "INSERT OR IGNORE INTO videos (uri, title, addedAt, lastPositionMs, durationMs, lastWatchedAt, category, posterUrl) " +
+                        "SELECT url, name, addedAt, 0, 0, 0, category, posterUrl FROM adult_library " +
+                        "WHERE entryType = 'VIDEO' AND (sourceUrl = 'https://www.taktube.net' OR sourceUrl LIKE 'https://www.taktube.net/%')"
+                )
+                database.execSQL(
+                    "DELETE FROM adult_library WHERE entryType = 'VIDEO' AND (sourceUrl = 'https://www.taktube.net' OR sourceUrl LIKE 'https://www.taktube.net/%')"
+                )
+            }
+        }
+
         private fun seedCatalog(db: SupportSQLiteDatabase) {
             val sources = listOf(
                 Triple("فیلیمو", "https://www.filimo.com/", "فیلم و سریال ایرانی"),
@@ -140,7 +154,7 @@ abstract class LootiDatabase : RoomDatabase() {
         fun getInstance(context: Context): LootiDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(context.applicationContext, LootiDatabase::class.java, "looti-player.db")
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                     .addCallback(SEED_DEFAULT_DATA)
                     .build().also { INSTANCE = it }
             }
