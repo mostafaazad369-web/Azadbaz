@@ -101,7 +101,19 @@ fun AdultLibraryScreen(
             Text(message, style = MaterialTheme.typography.bodySmall)
         }
     } else if (selectedSite != null) {
-        AdultSiteBrowser(site = selectedSite!!, onBack = { selectedSite = null })
+        val site = selectedSite!!
+        AdultSiteBrowser(
+            site = site,
+            onBack = { selectedSite = null },
+            onMessage = { message = it },
+            onExtract = { entries, pageUrl ->
+                scope.launch {
+                    dao.upsertAll(entries)
+                    sources.firstOrNull { it.url == site.url }?.let { dao.updateLastSync(it.id, System.currentTimeMillis()) }
+                    message = "${entries.size} لینک رسانه از صفحه اضافه شد."
+                }
+            }
+        )
     } else {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -286,7 +298,12 @@ private fun adultCategory(title: String): String {
 private data class AdultSite(val name: String, val url: String)
 
 @Composable
-private fun AdultSiteBrowser(site: AdultSite, onBack: () -> Unit) {
+private fun AdultSiteBrowser(
+    site: AdultSite,
+    onBack: () -> Unit,
+    onMessage: (String) -> Unit,
+    onExtract: (List<AdultLibraryEntity>, String) -> Unit
+) {
     val context = LocalContext.current
     val webView = remember(site.url) {
         WebView(context).apply {
@@ -369,9 +386,9 @@ private fun AdultSiteBrowser(site: AdultSite, onBack: () -> Unit) {
                                 if (!mediaUrl.startsWith("https://") && !mediaUrl.startsWith("http://")) return@mapNotNull null
                                 AdultLibraryEntity(name = item.optString("title").ifBlank { site.name }, url = mediaUrl, entryType = "VIDEO", category = adultCategory(item.optString("title")), sourceUrl = pageUrl, posterUrl = item.optString("poster").takeIf { it.startsWith("https://") || it.startsWith("http://") })
                             }
-                            if (entries.isEmpty()) message = "در این صفحه لینک مستقیم عمومی ویدئو پیدا نشد؛ ممکن است ویدئو در iframe یا پخش‌کننده محافظت‌شده باشد."
-                            else scope.launch { dao.upsertAll(entries); sources.firstOrNull { it.url == site.url }?.let { dao.updateLastSync(it.id, System.currentTimeMillis()) }; message = "${entries.size} لینک رسانه اضافه شد." }
-                        }.onFailure { message = "استخراج ناموفق بود: ${it.message ?: "خطای نامشخص"}" }
+                            if (entries.isEmpty()) onMessage("در این صفحه لینک مستقیم عمومی ویدئو پیدا نشد؛ ممکن است ویدئو در iframe یا پخش‌کننده محافظت‌شده باشد.")
+                            else onExtract(entries, pageUrl)
+                        }.onFailure { onMessage("استخراج ناموفق بود: ${it.message ?: "خطای نامشخص"}") }
                     }
                 }) { Text("استخراج ویدئوهای صفحه") }
             }
