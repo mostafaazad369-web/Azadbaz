@@ -419,6 +419,18 @@ fun LootiApp() {
             } else if (tab == 4) {
                 AdultLibraryScreen(
                     dao = adultLibraryDao,
+                    onImportToMainLibrary = { entries ->
+                        scope.launch {
+                            dao.upsertAll(entries.map { entry ->
+                                VideoEntity(
+                                    uri = entry.url,
+                                    title = entry.name,
+                                    category = "آنلاین",
+                                    posterUrl = entry.posterUrl
+                                )
+                            })
+                        }
+                    },
                     isUnlocked = adultUnlocked,
                     onUnlockedChanged = { adultUnlocked = it },
                     onPlay = { url, title ->
@@ -501,20 +513,24 @@ private fun VideoLibraryItem(
     val context = LocalContext.current
     val preview by produceState<VideoPreview?>(initialValue = null, key1 = video.uri) {
         value = withContext(Dispatchers.IO) {
-            runCatching {
-                val retriever = MediaMetadataRetriever()
-                try {
-                    retriever.setDataSource(context, Uri.parse(video.uri))
-                    val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                        ?.toLongOrNull() ?: 0L
-                    val frame = retriever.getFrameAtTime(
-                        1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC
-                    )
-                    VideoPreview(frame, duration)
-                } finally {
-                    retriever.release()
-                }
-            }.getOrNull()
+            if (video.uri.startsWith("http://", true) || video.uri.startsWith("https://", true)) {
+                VideoPreview(null, 0L)
+            } else {
+                runCatching {
+                    val retriever = MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(context, Uri.parse(video.uri))
+                        val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                            ?.toLongOrNull() ?: 0L
+                        val frame = retriever.getFrameAtTime(
+                            1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                        )
+                        VideoPreview(frame, duration)
+                    } finally {
+                        retriever.release()
+                    }
+                }.getOrNull()
+            }
         }
     }
     LaunchedEffect(preview?.durationMs) {
@@ -529,7 +545,14 @@ private fun VideoLibraryItem(
             .padding(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (thumbnail != null) {
+            if (!video.posterUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = video.posterUrl,
+                    contentDescription = "پوستر ${video.title}",
+                    modifier = Modifier.size(width = 104.dp, height = 68.dp),
+                    contentScale = ContentScale.Crop
+                )
+            } else if (thumbnail != null) {
                 Image(
                     bitmap = thumbnail!!.asImageBitmap(),
                     contentDescription = "تصویر بندانگشتی ${video.title}",
@@ -562,7 +585,9 @@ private fun VideoLibraryItem(
                     }
                 }
                 Text(
-                    if (video.durationMs > 0L) formatTime(video.durationMs) else "ویدئوی محلی",
+                    if (video.durationMs > 0L) formatTime(video.durationMs)
+                    else if (video.uri.startsWith("http://", true) || video.uri.startsWith("https://", true)) "ویدئوی آنلاین"
+                    else "ویدئوی محلی",
                     color = Color(0xFFB8C5DC),
                     fontSize = 11.sp
                 )
