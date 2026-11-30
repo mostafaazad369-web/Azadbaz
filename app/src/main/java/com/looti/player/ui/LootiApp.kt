@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -256,7 +257,16 @@ fun LootiApp() {
                                         .background(Color.Black, RoundedCornerShape(8.dp)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Default.Lock, contentDescription = "پوستر خصوصی", tint = Color(0xFF43E6D0), modifier = Modifier.size(28.dp))
+                                    if (adultUnlocked && !adultVideo.posterUrl.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = adultVideo.posterUrl,
+                                            contentDescription = adultVideo.name,
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    } else {
+                                        Icon(Icons.Default.Lock, contentDescription = "پوستر خصوصی", tint = Color(0xFF43E6D0), modifier = Modifier.size(28.dp))
+                                    }
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 Text(if (adultUnlocked) adultVideo.name else "محتوای قفل‌شده", color = Color.White, fontSize = 12.sp, maxLines = 2)
