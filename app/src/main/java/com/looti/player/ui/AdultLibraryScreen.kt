@@ -65,11 +65,12 @@ fun AdultLibraryScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("فقط منابعی را اضافه کن که دسترسی قانونی و مجاز به آن‌ها داری.") }
     var selectedSite by remember { mutableStateOf<AdultSite?>(null) }
+    var showTaktubeCatalog by remember { mutableStateOf(false) }
     LaunchedEffect(isUnlocked) {
         if (!isUnlocked) {
             selectedSite = null
+            showTaktubeCatalog = false
         }
-
     }
 
     if (!isUnlocked) {
@@ -102,6 +103,11 @@ fun AdultLibraryScreen(
             }
             Text(message, style = MaterialTheme.typography.bodySmall)
         }
+    } else if (showTaktubeCatalog) {
+        TaktubeCatalogScreen(
+            onBack = { showTaktubeCatalog = false },
+            onOpenVideo = { _, url -> selectedSite = AdultSite("Taktube", url) }
+        )
     } else if (selectedSite != null) {
         val site = selectedSite!!
         AdultSiteBrowser(
@@ -154,7 +160,7 @@ fun AdultLibraryScreen(
             Text("مرور وب‌سایت‌ها داخل برنامه", style = MaterialTheme.typography.titleMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(modifier = Modifier.weight(1f), onClick = {
-                    selectedSite = AdultSite("Taktube", "https://www.taktube.net/")
+                    showTaktubeCatalog = true
                 }) { Text("Taktube", maxLines = 1) }
                 OutlinedButton(modifier = Modifier.weight(1f), onClick = {
                     selectedSite = AdultSite("Pornhub", "https://www.pornhub.com/")
