@@ -8,9 +8,13 @@ data class OnlineSourceEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val url: String,
-    // Supported values: DIRECT, RSS, JSON_API
+    // WEBSITE, DIRECT, RSS, JSON_API
     val type: String,
     val enabled: Boolean = true,
     val addedAt: Long = System.currentTimeMillis(),
-    val lastCheckedAt: Long = 0L
+    val lastCheckedAt: Long = 0L,
+    val category: String = "فیلم و سریال",
+    // OFFICIAL_EMBED, WEBSITE, DIRECT, RSS, JSON_API
+    val playbackMode: String = "WEBSITE",
+    val isBuiltIn: Boolean = false
 )
