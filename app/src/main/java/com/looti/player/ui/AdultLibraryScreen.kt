@@ -72,7 +72,7 @@ fun AdultLibraryScreen(
                     OutlinedButton(onClick = {
                         val executor: Executor = context.mainExecutor
                         val prompt = BiometricPrompt(activity, executor, object : BiometricPrompt.AuthenticationCallback() {
-                            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { unlocked = true }
+                            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { onUnlockedChange(true) }
                             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) { message = "احراز هویت انجام نشد: " + errString }
                         })
                         prompt.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle("باز کردن کتابخانه خصوصی").setSubtitle("تأیید هویت برای دسترسی").setNegativeButtonText("استفاده از PIN").build())
@@ -176,7 +176,7 @@ fun AdultLibraryScreen(
                     val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
                     prefs.edit().putString("pin_salt", salt).putString("pin_hash", pinDigest(pinInput, salt)).apply()
                     pinConfigured = true
-                    unlocked = true
+                    onUnlockedChange(true)
                     pinInput = ""; pinConfirm = ""; showPinDialog = false
                 }, enabled = pinInput.length in 4..8 && pinInput == pinConfirm) { Text("ذخیره") }
             },
