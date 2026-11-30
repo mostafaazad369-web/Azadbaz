@@ -132,7 +132,9 @@ fun LootiApp() {
             title = video.title,
             startPositionMs = video.lastPositionMs,
             onProgress = { position, duration ->
-                scope.launch { dao.updateProgress(video.uri, position, duration, System.currentTimeMillis()) }
+                if (video.category != "خصوصی") {
+                    scope.launch { dao.updateProgress(video.uri, position, duration, System.currentTimeMillis()) }
+                }
             },
             onBack = { selected = null }
         )
