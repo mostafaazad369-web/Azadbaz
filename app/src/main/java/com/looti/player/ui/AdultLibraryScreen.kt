@@ -64,10 +64,12 @@ fun AdultLibraryScreen(
     var apiLoading by remember { mutableStateOf(false) }
     var selectedApiVideo by remember { mutableStateOf<AdultApiVideo?>(null) }
     var selectedSite by remember { mutableStateOf<AdultSite?>(null) }
+    var showTaktubeCatalog by remember { mutableStateOf(false) }
     LaunchedEffect(isUnlocked) {
         if (!isUnlocked) {
             selectedApiVideo = null
             selectedSite = null
+            showTaktubeCatalog = false
         }
         if (isUnlocked && apiVideos.isEmpty() && !apiLoading) {
             apiLoading = true
@@ -110,6 +112,11 @@ fun AdultLibraryScreen(
         }
     } else if (selectedSite != null) {
         AdultSiteBrowser(site = selectedSite!!, onBack = { selectedSite = null })
+    } else if (showTaktubeCatalog) {
+        TaktubeCatalogScreen(
+            onBack = { showTaktubeCatalog = false },
+            onOpenVideo = { title, url -> selectedSite = AdultSite("Taktube", url) }
+        )
     } else if (selectedApiVideo != null) {
         val video = selectedApiVideo!!
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -146,7 +153,7 @@ fun AdultLibraryScreen(
             Text("مرور ویدئوهای سه وب‌سایت", style = MaterialTheme.typography.titleMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(modifier = Modifier.weight(1f), onClick = {
-                    selectedSite = AdultSite("Taktube", "https://www.taktube.net/")
+                    showTaktubeCatalog = true
                 }) { Text("Taktube", maxLines = 1) }
                 OutlinedButton(modifier = Modifier.weight(1f), onClick = {
                     selectedSite = AdultSite("Pornhub", "https://www.pornhub.com/")
