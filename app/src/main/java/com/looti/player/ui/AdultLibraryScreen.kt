@@ -391,9 +391,10 @@ private fun AdultSiteBrowser(
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
-                    if (site.autoExtract && canAdminExtract && !autoExtractAttempted && !url.isNullOrBlank() && isAllowedTaktubePageUrl(url)) {
+                    val loadedView = view
+                    if (site.autoExtract && canAdminExtract && !autoExtractAttempted && loadedView != null && !url.isNullOrBlank() && isAllowedTaktubePageUrl(url)) {
                         autoExtractAttempted = true
-                        view?.postDelayed({ if (view.url == url) scanTaktubePage(view, site, onMessage, onExtract) }, 1200L)
+                        loadedView.postDelayed({ if (loadedView.url == url) scanTaktubePage(loadedView, site, onMessage, onExtract) }, 1200L)
                     }
                 }
 
