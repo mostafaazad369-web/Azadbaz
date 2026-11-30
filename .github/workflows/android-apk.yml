@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, feature/adult-home-lock-playback-diagnostics ]
   workflow_dispatch:
 
 permissions:
@@ -23,9 +23,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build debug APK
+      - name: Run unit tests and build debug APK
         run: |
-          gradle --no-daemon assembleDebug
+          gradle --no-daemon testDebugUnitTest assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
