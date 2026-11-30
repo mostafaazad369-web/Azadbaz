@@ -181,7 +181,7 @@ fun PlayerScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(Color(0xFF0B1020))) {
+    Column(modifier = Modifier.fillMaxSize().background(Color(0xFF09060F))) {
         if (!isFullscreen && !screenLocked) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -192,7 +192,7 @@ fun PlayerScreen(
                 }
                 Text(title, color = Color.White, modifier = Modifier.padding(top = 12.dp).weight(1f))
                 TextButton(onClick = { subtitlePicker.launch(arrayOf("application/x-subrip", "text/vtt", "text/plain")) }) {
-                    Text("افزودن زیرنویس", color = Color(0xFFB39DFF))
+                    Text("افزودن زیرنویس", color = Color(0xFFD9A5FF))
                 }
             }
         }
