@@ -41,7 +41,9 @@ fun AdultLibraryScreen(
     dao: AdultLibraryDao,
     onPlay: (String, String) -> Unit,
     isUnlocked: Boolean,
-    onUnlockedChanged: (Boolean) -> Unit
+    onUnlockedChanged: (Boolean) -> Unit,
+    apiVideos: List<AdultApiVideo>,
+    onApiVideosChanged: (List<AdultApiVideo>) -> Unit
 ) {
     val context = LocalContext.current
     val activity = context as? FragmentActivity
@@ -55,14 +57,14 @@ fun AdultLibraryScreen(
     var showPinDialog by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("فقط منابعی را اضافه کن که دسترسی قانونی و مجاز به آن‌ها داری.") }
-    var apiVideos by remember { mutableStateOf<List<AdultApiVideo>>(emptyList()) }
     var apiLoading by remember { mutableStateOf(false) }
     var selectedApiVideo by remember { mutableStateOf<AdultApiVideo?>(null) }
-    LaunchedEffect(unlocked) {
-        if (unlocked && apiVideos.isEmpty() && !apiLoading) {
+    LaunchedEffect(isUnlocked) {
+        if (!isUnlocked) selectedApiVideo = null
+        if (isUnlocked && apiVideos.isEmpty() && !apiLoading) {
             apiLoading = true
             runCatching { AdultApiRepository.fetchLatest() }
-                .onSuccess { apiVideos = it; message = "${it.size} ویدئوی تازه از API دریافت شد." }
+                .onSuccess { onApiVideosChanged(it); message = "${it.size} ویدئوی تازه از API دریافت شد." }
                 .onFailure { message = "دریافت خودکار ناموفق بود: ${it.message ?: "خطای شبکه"}" }
             apiLoading = false
         }
@@ -137,7 +139,7 @@ fun AdultLibraryScreen(
                     scope.launch {
                         apiLoading = true
                         runCatching { AdultApiRepository.fetchLatest() }
-                            .onSuccess { apiVideos = it; message = "${it.size} ویدئو دریافت شد." }
+                            .onSuccess { onApiVideosChanged(it); message = "${it.size} ویدئو دریافت شد." }
                             .onFailure { message = "خطای API: ${it.message ?: "نامشخص"}" }
                         apiLoading = false
                     }
