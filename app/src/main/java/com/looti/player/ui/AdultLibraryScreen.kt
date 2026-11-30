@@ -460,7 +460,6 @@ private fun scanTaktubePage(
     onMessage: (String) -> Unit,
     onExtract: (List<AdultLibraryEntity>, String) -> Unit
 ) {
-                TextButton(onClick = {
     val script = """
         (function() {
           const found = [];
@@ -534,5 +533,4 @@ private fun scanTaktubePage(
             else onExtract(entries, pageUrl)
         }.onFailure { onMessage("استخراج ناموفق بود: ${it.message ?: "خطای نامشخص"}") }
     }
-                }
 }
