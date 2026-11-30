@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.looti.player.data.LootiDatabase
 import com.looti.player.data.VideoEntity
 import com.looti.player.data.CategoryEntity
+import com.looti.player.data.ProfileEntity
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -45,6 +46,17 @@ fun LootiApp() {
     val dao = remember(database) { database.videoDao() }
     val categoryDao = remember(database) { database.categoryDao() }
     val onlineSourceDao = remember(database) { database.onlineSourceDao() }
+    val profileDao = remember(database) { database.profileDao() }
+    val personalMediaDao = remember(database) { database.personalMediaDao() }
+    val profiles by profileDao.observeProfiles().collectAsState(initial = emptyList())
+    var activeProfileId by remember { mutableStateOf("local-admin") }
+    var profileMenuExpanded by remember { mutableStateOf(false) }
+    val activeProfile = profiles.firstOrNull { it.id == activeProfileId } ?: profiles.firstOrNull()
+    LaunchedEffect(profiles) {
+        if (profiles.isNotEmpty() && profiles.none { it.id == activeProfileId }) {
+            activeProfileId = profiles.first().id
+        }
+    }
     val categories by categoryDao.observeAll().collectAsState(initial = emptyList())
     val videos by dao.observeAll().collectAsState(initial = emptyList())
     val history by dao.observeHistory().collectAsState(initial = emptyList())
@@ -149,6 +161,10 @@ fun LootiApp() {
                     selected = tab == 4, onClick = { tab = 4 },
                     icon = { Text("🔒") }, label = { Text("خصوصی") }
                 )
+                NavigationBarItem(
+                    selected = tab == 5, onClick = { tab = 5 },
+                    icon = { Icon(Icons.Default.Folder, null) }, label = { Text("شخصی") }
+                )
             }
         }
     ) { padding ->
@@ -163,15 +179,31 @@ fun LootiApp() {
                 }
             })
             Text(
-                when (tab) { 0 -> "کتابخانه ویدئو"; 1 -> "تنظیمات"; 2 -> "تاریخچه تماشا"; 3 -> "منابع آنلاین"; else -> "کتابخانه بزرگسالان" },
+                when (tab) { 0 -> "کتابخانه ویدئو"; 1 -> "تنظیمات"; 2 -> "تاریخچه تماشا"; 3 -> "منابع آنلاین"; 4 -> "کتابخانه بزرگسالان"; else -> "رسانه‌های شخصی" },
                 color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                when (tab) { 0 -> "ویدئوها را خودکار یا دستی دسته‌بندی کن."; 1 -> "تنظیمات برنامه"; 2 -> "ویدئوهایی که اخیراً تماشا کرده‌ای."; 3 -> "لینک مستقیم، RSS و APIهای مجاز"; else -> "بخش مستقل و قفل‌شده" },
+                when (tab) { 0 -> "ویدئوها را خودکار یا دستی دسته‌بندی کن."; 1 -> "تنظیمات برنامه"; 2 -> "ویدئوهایی که اخیراً تماشا کرده‌ای."; 3 -> "لینک مستقیم، RSS و APIهای مجاز"; 4 -> "بخش مستقل و قفل‌شده"; else -> "فهرست رسانه‌های متعلق به پروفایل فعال" },
                 color = Color(0xFFB8C5DC)
             )
             Spacer(Modifier.height(20.dp))
+            if (profiles.isNotEmpty()) {
+                Box {
+                    TextButton(onClick = { profileMenuExpanded = true }) {
+                        Text("پروفایل فعال: ${activeProfile?.name ?: "..."}  ▾", color = Color(0xFF43E6D0))
+                    }
+                    DropdownMenu(expanded = profileMenuExpanded, onDismissRequest = { profileMenuExpanded = false }) {
+                        profiles.forEach { profile ->
+                            DropdownMenuItem(text = { Text(profile.name) }, onClick = {
+                                activeProfileId = profile.id
+                                profileMenuExpanded = false
+                                selectedCategory = "همه"
+                            })
+                        }
+                    }
+                }
+            }
             if (tab == 0) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("دسته‌بندی‌ها", color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -277,7 +309,7 @@ fun LootiApp() {
                 SettingsScreen(
                     showAdminPanel = showAdminPanel,
                     onCloseAdminPanel = { showAdminPanel = false },
-                    profileDao = database.profileDao()
+                    profileDao = profileDao
                 )
             } else if (tab == 2) {
                 if (history.isEmpty()) {
@@ -326,14 +358,25 @@ fun LootiApp() {
                         }
                     }
                 )
-            } else {
+            } else if (tab == 4) {
                 AdultLibraryScreen(
                     dao = database.adultLibraryDao(),
                     onPlay = { url, title ->
-                        // Private playback is intentionally not inserted into the regular library/history.
                         selected = VideoEntity(uri = url, title = title, category = "خصوصی")
                     }
                 )
+            } else {
+                activeProfile?.let { profile ->
+                    PersonalLibraryScreen(
+                        profileId = profile.id,
+                        profileName = profile.name,
+                        dao = personalMediaDao,
+                        onPlay = { uri, title, mediaId ->
+                            scope.launch { personalMediaDao.updateLastWatched(profile.id, mediaId, System.currentTimeMillis()) }
+                            selected = VideoEntity(uri = uri, title = title, category = "شخصی")
+                        }
+                    )
+                }
             }
         }
     }
