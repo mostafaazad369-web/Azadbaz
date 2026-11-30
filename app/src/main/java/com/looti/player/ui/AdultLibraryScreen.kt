@@ -114,20 +114,27 @@ fun AdultLibraryScreen(
                     message = "فقط مدیر تأییدشده می‌تواند ویدئوها را به کتابخانه اصلی منتقل کند."
                 } else {
                     scope.launch {
-                        val publicEntries = entries.filter { entry ->
-                            val mediaScheme = Uri.parse(entry.url).scheme
+                        val publicEntries = entries.distinctBy { it.url }.filter { entry ->
+                            val mediaUri = runCatching { Uri.parse(entry.url) }.getOrNull()
                             val pageUri = entry.sourceUrl?.let { runCatching { Uri.parse(it) }.getOrNull() }
                             val pageHost = pageUri?.host?.lowercase()
-                            (mediaScheme.equals("https", true) || mediaScheme.equals("http", true)) &&
+                            mediaUri != null &&
+                                mediaUri.host?.isNotBlank() == true &&
+                                mediaUri.userInfo == null &&
+                                (mediaUri.scheme.equals("https", true) || mediaUri.scheme.equals("http", true)) &&
                                 pageUri?.scheme.equals("https", true) &&
                                 pageHost in setOf("www.taktube.net", "taktube.net")
                         }
                         if (publicEntries.isEmpty()) {
                             message = "هیچ لینک رسانه عمومی و مجازی برای انتقال تأیید نشد."
                         } else {
-                            onImportToMainLibrary(publicEntries)
-                            sources.firstOrNull { it.url == site.url }?.let { dao.updateLastSync(it.id, System.currentTimeMillis()) }
-                            message = "${publicEntries.size} ویدئوی عمومی به کتابخانه اصلی منتقل شد."
+                            try {
+                                onImportToMainLibrary(publicEntries)
+                                sources.firstOrNull { it.url == site.url }?.let { dao.updateLastSync(it.id, System.currentTimeMillis()) }
+                                message = "${publicEntries.size} ویدئو به کتابخانه اصلی اضافه یا با نسخه موجود ادغام شد."
+                            } catch (error: Exception) {
+                                message = "انتقال به کتابخانه اصلی ناموفق بود: ${error.message ?: "خطای نامشخص"}"
+                            }
                         }
                     }
                 }

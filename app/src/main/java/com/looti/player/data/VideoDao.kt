@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -19,6 +20,32 @@ interface VideoDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(videos: List<VideoEntity>)
+
+    // Imports are idempotent: existing playback progress and user-managed fields are preserved.
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertImportedIfMissing(video: VideoEntity)
+
+    @Query("""
+        UPDATE videos
+        SET title = :title,
+            posterUrl = COALESCE(:posterUrl, posterUrl),
+            mimeType = COALESCE(:mimeType, mimeType)
+        WHERE uri = :uri
+    """)
+    suspend fun updateImportedMetadata(
+        uri: String,
+        title: String,
+        posterUrl: String?,
+        mimeType: String?
+    )
+
+    @Transaction
+    suspend fun importAdultVideos(videos: List<VideoEntity>) {
+        videos.distinctBy { it.uri }.forEach { video ->
+            insertImportedIfMissing(video)
+            updateImportedMetadata(video.uri, video.title, video.posterUrl, video.mimeType)
+        }
+    }
 
     @Query("UPDATE videos SET lastPositionMs = :positionMs, durationMs = :durationMs, lastWatchedAt = :watchedAt WHERE uri = :uri")
     suspend fun updateProgress(uri: String, positionMs: Long, durationMs: Long, watchedAt: Long)

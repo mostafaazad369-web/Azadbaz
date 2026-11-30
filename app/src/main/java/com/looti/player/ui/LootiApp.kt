@@ -421,7 +421,7 @@ fun LootiApp() {
                 AdultLibraryScreen(
                     dao = adultLibraryDao,
                     onImportToMainLibrary = { entries ->
-                        dao.upsertAll(entries.map { entry ->
+                        dao.importAdultVideos(entries.map { entry ->
                             VideoEntity(
                                 uri = entry.url,
                                 title = entry.name,
