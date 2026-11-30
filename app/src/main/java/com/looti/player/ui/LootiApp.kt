@@ -420,16 +420,14 @@ fun LootiApp() {
                 AdultLibraryScreen(
                     dao = adultLibraryDao,
                     onImportToMainLibrary = { entries ->
-                        scope.launch {
-                            dao.upsertAll(entries.map { entry ->
-                                VideoEntity(
-                                    uri = entry.url,
-                                    title = entry.name,
-                                    category = "آنلاین",
-                                    posterUrl = entry.posterUrl
-                                )
-                            })
-                        }
+                        dao.upsertAll(entries.map { entry ->
+                            VideoEntity(
+                                uri = entry.url,
+                                title = entry.name,
+                                category = "آنلاین",
+                                posterUrl = entry.posterUrl
+                            )
+                        })
                     },
                     isUnlocked = adultUnlocked,
                     onUnlockedChanged = { adultUnlocked = it },
