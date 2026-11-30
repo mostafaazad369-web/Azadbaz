@@ -29,6 +29,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import android.util.Log
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -52,6 +55,7 @@ fun PlayerScreen(
     var screenLocked by remember(uri) { mutableStateOf(false) }
     var isFullscreen by remember(uri) { mutableStateOf(false) }
     var fullscreenControlsVisible by remember(uri) { mutableStateOf(true) }
+    var playbackError by remember(uri) { mutableStateOf<String?>(null) }
 
     val subtitlePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -68,7 +72,7 @@ fun PlayerScreen(
 
     val exoPlayer = remember(uri) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(uri), startPositionMs.coerceAtLeast(0L))
+            setMediaItem(createMediaItem(uri), startPositionMs.coerceAtLeast(0L))
             prepare()
             playWhenReady = true
         }
@@ -118,8 +122,7 @@ fun PlayerScreen(
                     .setLanguage("fa")
                     .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
                     .build()
-                val item = MediaItem.Builder()
-                    .setUri(uri)
+                val item = createMediaItem(uri).buildUpon()
                     .setSubtitleConfigurations(listOf(subtitle))
                     .build()
                 exoPlayer.setMediaItem(item, position.coerceAtLeast(0L))
@@ -149,7 +152,23 @@ fun PlayerScreen(
     }
 
     DisposableEffect(exoPlayer) {
+        val playbackListener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                val code = error.errorCodeName
+                playbackError = "پخش ناموفق بود ($code). لینک باید فایل ویدئویی یا جریان مستقیم HLS/DASH باشد."
+                Log.e(
+                    "LootiPlayer",
+                    "Playback error: scheme=${uri.scheme}, host=${uri.host}, code=$code, cause=${error.cause?.javaClass?.simpleName}"
+                )
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) playbackError = null
+            }
+        }
+        exoPlayer.addListener(playbackListener)
         onDispose {
+            exoPlayer.removeListener(playbackListener)
             val duration = exoPlayer.duration.takeIf { it > 0L } ?: 0L
             onProgress(exoPlayer.currentPosition.coerceAtLeast(0L), duration)
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -272,6 +291,26 @@ fun PlayerScreen(
                 }
             }
 
+            playbackError?.let { errorText ->
+                Surface(
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).fillMaxWidth().padding(12.dp),
+                    color = Color(0xEE202D46),
+                    shape = MaterialTheme.shapes.large
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(errorText, color = Color.White, style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = {
+                                playbackError = null
+                                exoPlayer.seekTo(0L)
+                                exoPlayer.prepare()
+                                exoPlayer.playWhenReady = true
+                            }) { Text("تلاش دوباره") }
+                            TextButton(onClick = onBack) { Text("بازگشت") }
+                        }
+                    }
+                }
+            }
             if (screenLocked) {
                 Surface(
                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(12.dp),
@@ -287,4 +326,18 @@ fun PlayerScreen(
             }
         }
     }
+}
+
+
+private fun createMediaItem(uri: Uri): MediaItem {
+    val path = uri.encodedPath.orEmpty().lowercase()
+    val mimeType = when {
+        path.endsWith(".m3u8") -> MimeTypes.APPLICATION_M3U8
+        path.endsWith(".mpd") -> MimeTypes.APPLICATION_MPD
+        else -> null
+    }
+    return MediaItem.Builder()
+        .setUri(uri)
+        .apply { mimeType?.let(::setMimeType) }
+        .build()
 }
