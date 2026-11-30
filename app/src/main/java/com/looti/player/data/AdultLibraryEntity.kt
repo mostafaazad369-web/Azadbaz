@@ -17,5 +17,7 @@ data class AdultLibraryEntity(
     val category: String = "بدون دسته",
     val sourceUrl: String? = null,
     val addedAt: Long = System.currentTimeMillis(),
-    val lastSyncAt: Long = 0L
+    val lastSyncAt: Long = 0L,
+    val posterUrl: String? = null,
+    val mimeType: String? = null
 )

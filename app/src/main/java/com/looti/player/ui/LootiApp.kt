@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -49,6 +51,7 @@ fun LootiApp() {
     val onlineSourceDao = remember(database) { database.onlineSourceDao() }
     val profileDao = remember(database) { database.profileDao() }
     val personalMediaDao = remember(database) { database.personalMediaDao() }
+    val adultLibraryDao = remember(database) { database.adultLibraryDao() }
     val profiles by profileDao.observeProfiles().collectAsState(initial = emptyList())
     var activeProfileId by remember { mutableStateOf("local-admin") }
     var profileMenuExpanded by remember { mutableStateOf(false) }
@@ -61,6 +64,7 @@ fun LootiApp() {
     val categories by categoryDao.observeAll().collectAsState(initial = emptyList())
     val videos by dao.observeAll().collectAsState(initial = emptyList())
     val history by dao.observeHistory().collectAsState(initial = emptyList())
+    val adultVideos by adultLibraryDao.observeVideos().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf<VideoEntity?>(null) }
     var tab by remember { mutableStateOf(0) }
@@ -70,8 +74,12 @@ fun LootiApp() {
     var adminTapCount by remember { mutableStateOf(0) }
     var showAdminPanel by remember { mutableStateOf(false) }
     var adminUnlocked by remember { mutableStateOf(false) }
+    var adultUnlocked by remember { mutableStateOf(false) }
     val canManageSources = adminUnlocked && activeProfile?.role == ProfileEntity.ROLE_ADMIN
-    LaunchedEffect(activeProfileId) { if (activeProfile?.role != ProfileEntity.ROLE_ADMIN) adminUnlocked = false }
+    LaunchedEffect(activeProfileId) {
+        if (activeProfile?.role != ProfileEntity.ROLE_ADMIN) adminUnlocked = false
+        adultUnlocked = false
+    }
     var selectedCategory by remember { mutableStateOf("همه") }
     var showAddCategory by remember { mutableStateOf(false) }
     var newCategoryName by remember { mutableStateOf("") }
@@ -123,6 +131,7 @@ fun LootiApp() {
         PlayerScreen(
             uri = Uri.parse(video.uri),
             title = video.title,
+            mimeType = video.mimeType,
             startPositionMs = video.lastPositionMs,
             onProgress = { position, duration ->
                 scope.launch { dao.updateProgress(video.uri, position, duration, System.currentTimeMillis()) }
@@ -217,6 +226,54 @@ fun LootiApp() {
                     item { FilterChip(selected = selectedCategory == "همه", onClick = { selectedCategory = "همه" }, label = { Text("همه") }) }
                     items(categories, key = { it.id }) { category ->
                         FilterChip(selected = selectedCategory == category.name, onClick = { selectedCategory = category.name }, label = { Text(category.name) })
+                    }
+                }
+                if (adultVideos.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("محتوای خصوصی", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        TextButton(onClick = { tab = 4 }) {
+                            Text(if (adultUnlocked) "کتابخانه خصوصی" else "بازکردن قفل", color = Color(0xFF43E6D0))
+                        }
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(adultVideos, key = { "adult-${it.id}" }) { adultVideo ->
+                            Column(
+                                Modifier.width(116.dp)
+                                    .clickable {
+                                        if (adultUnlocked) {
+                                            selected = VideoEntity(uri = adultVideo.url, title = adultVideo.name, category = "خصوصی", mimeType = adultVideo.mimeType)
+                                        } else {
+                                            tab = 4
+                                        }
+                                    }
+                                    .background(Color.Black, RoundedCornerShape(12.dp))
+                                    .padding(8.dp)
+                            ) {
+                                Box(
+                                    Modifier.fillMaxWidth().height(104.dp)
+                                        .background(Color.Black, RoundedCornerShape(8.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (adultUnlocked && !adultVideo.posterUrl.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = adultVideo.posterUrl,
+                                            contentDescription = adultVideo.name,
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    } else {
+                                        Icon(Icons.Default.Lock, contentDescription = "پوستر خصوصی", tint = Color(0xFF43E6D0), modifier = Modifier.size(28.dp))
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(if (adultUnlocked) adultVideo.name else "محتوای قفل‌شده", color = Color.White, fontSize = 12.sp, maxLines = 2)
+                            }
+                        }
+
                     }
                 }
                 if (videos.isNotEmpty()) {
@@ -362,9 +419,23 @@ fun LootiApp() {
                 )
             } else if (tab == 4) {
                 AdultLibraryScreen(
-                    dao = database.adultLibraryDao(),
-                    onPlay = { url, title ->
-                        selected = VideoEntity(uri = url, title = title, category = "خصوصی")
+                    dao = adultLibraryDao,
+                    onImportToMainLibrary = { entries ->
+                        dao.importAdultVideos(entries.map { entry ->
+                            VideoEntity(
+                                uri = entry.url,
+                                title = entry.name,
+                                category = "آنلاین",
+                                posterUrl = entry.posterUrl,
+                                mimeType = entry.mimeType
+                            )
+                        })
+                    },
+                    isUnlocked = adultUnlocked,
+                    onUnlockedChanged = { adultUnlocked = it },
+                    canAdminImport = canManageSources,
+                    onPlay = { url, title, mimeType ->
+                        selected = VideoEntity(uri = url, title = title, category = "خصوصی", mimeType = mimeType)
                     }
                 )
             } else {
@@ -443,20 +514,24 @@ private fun VideoLibraryItem(
     val context = LocalContext.current
     val preview by produceState<VideoPreview?>(initialValue = null, key1 = video.uri) {
         value = withContext(Dispatchers.IO) {
-            runCatching {
-                val retriever = MediaMetadataRetriever()
-                try {
-                    retriever.setDataSource(context, Uri.parse(video.uri))
-                    val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                        ?.toLongOrNull() ?: 0L
-                    val frame = retriever.getFrameAtTime(
-                        1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC
-                    )
-                    VideoPreview(frame, duration)
-                } finally {
-                    retriever.release()
-                }
-            }.getOrNull()
+            if (video.uri.startsWith("http://", true) || video.uri.startsWith("https://", true)) {
+                VideoPreview(null, 0L)
+            } else {
+                runCatching {
+                    val retriever = MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(context, Uri.parse(video.uri))
+                        val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                            ?.toLongOrNull() ?: 0L
+                        val frame = retriever.getFrameAtTime(
+                            1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                        )
+                        VideoPreview(frame, duration)
+                    } finally {
+                        retriever.release()
+                    }
+                }.getOrNull()
+            }
         }
     }
     LaunchedEffect(preview?.durationMs) {
@@ -471,7 +546,14 @@ private fun VideoLibraryItem(
             .padding(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (thumbnail != null) {
+            if (!video.posterUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = video.posterUrl,
+                    contentDescription = "پوستر ${video.title}",
+                    modifier = Modifier.size(width = 104.dp, height = 68.dp),
+                    contentScale = ContentScale.Crop
+                )
+            } else if (thumbnail != null) {
                 Image(
                     bitmap = thumbnail!!.asImageBitmap(),
                     contentDescription = "تصویر بندانگشتی ${video.title}",
@@ -504,7 +586,9 @@ private fun VideoLibraryItem(
                     }
                 }
                 Text(
-                    if (video.durationMs > 0L) formatTime(video.durationMs) else "ویدئوی محلی",
+                    if (video.durationMs > 0L) formatTime(video.durationMs)
+                    else if (video.uri.startsWith("http://", true) || video.uri.startsWith("https://", true)) "ویدئوی آنلاین"
+                    else "ویدئوی محلی",
                     color = Color(0xFFB8C5DC),
                     fontSize = 11.sp
                 )
