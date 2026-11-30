@@ -91,11 +91,16 @@ fun LootiApp() {
         }
     }
 
-    val visibleVideos = remember(videos, searchQuery, sortMode, selectedCategory) {
+    val visibleVideos = remember(videos, searchQuery, sortMode, selectedCategory, adultUnlocked) {
         val filtered = videos.filter {
-            it.title.contains(searchQuery.trim(), ignoreCase = true) &&
+            (!it.isPrivate || adultUnlocked) &&
+                it.title.contains(searchQuery.trim(), ignoreCase = true) &&
                 (selectedCategory == "همه" || it.category == selectedCategory)
         }
+    }
+    val visibleHistory = remember(history, adultUnlocked) {
+        history.filter { !it.isPrivate || adultUnlocked }
+    }
         when (sortMode) {
             "progress" -> filtered.sortedByDescending {
                 if (it.durationMs > 0L) it.lastPositionMs.toFloat() / it.durationMs else 0f
@@ -392,7 +397,7 @@ fun LootiApp() {
                     onAdminUnlockedChanged = { adminUnlocked = it }
                 )
             } else if (tab == 2) {
-                if (history.isEmpty()) {
+                if (visibleHistory.isEmpty()) {
                     Box(
                         Modifier.fillMaxWidth().weight(1f),
                         contentAlignment = Alignment.Center
@@ -401,7 +406,7 @@ fun LootiApp() {
                     }
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(history, key = { it.uri }) { video ->
+                        items(visibleHistory, key = { it.uri }) { video ->
                             VideoLibraryItem(
                                 video = video,
                                 categories = categories,
@@ -445,7 +450,8 @@ fun LootiApp() {
                                 title = entry.name,
                                 category = "آنلاین",
                                 posterUrl = entry.posterUrl,
-                                mimeType = entry.mimeType
+                                mimeType = entry.mimeType,
+                                isPrivate = true
                             )
                         })
                     },
